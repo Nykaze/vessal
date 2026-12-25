@@ -77,15 +77,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { data } = await supabase.auth.getSession();
         if (!mounted) return;
         setSession(data.session);
+        setLoading(false);
         if (data.session?.user) {
-          await loadProfile(data.session.user.id);
+          // Carrega perfil em paralelo para não travar abertura offline no cache local.
+          loadProfile(data.session.user.id).catch(() => {});
         }
       } catch (e) {
         if (mounted) {
           setAuthError(e instanceof Error ? e.message : 'Erro ao restaurar sessão.');
+          setLoading(false);
         }
-      } finally {
-        if (mounted) setLoading(false);
       }
     };
 

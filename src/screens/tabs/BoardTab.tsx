@@ -47,6 +47,7 @@ import { listCampaignCharacters } from '../../services/characters';
 import { getAssetMeta, pickAndUploadImage } from '../../services/media';
 import { getSignedAssetUrl } from '../../services/signedUrlCache';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { BoardTool, TabletopCanvas } from '../../components/board/TabletopCanvas';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
@@ -96,17 +97,30 @@ export function BoardTab({
     ]);
     if (!sRes.error) {
       setScenes(sRes.data);
+      await saveOfflineCache(`scenes_${campaign.id}`, sRes.data);
       setActiveSceneId((prev) => {
         if (prev && sRes.data.some((s) => s.id === prev)) return prev;
         return campaign.active_scene_id ?? sRes.data[0]?.id ?? null;
       });
+    } else {
+      const cached = await loadOfflineCache<Scene[]>(`scenes_${campaign.id}`);
+      if (cached && cached.data.length > 0) {
+        setScenes(cached.data);
+        setActiveSceneId((prev) => prev ?? cached.data[0]?.id ?? null);
+      }
     }
     if (!cRes.error) setCharacters(cRes.data);
   }, [campaign.id, campaign.active_scene_id]);
 
   const loadElements = useCallback(async (sceneId: string) => {
     const res = await listSceneElements(sceneId);
-    if (!res.error) setElements(res.data);
+    if (!res.error) {
+      setElements(res.data);
+      await saveOfflineCache(`scene_el_${sceneId}`, res.data);
+    } else {
+      const cached = await loadOfflineCache<SceneElement[]>(`scene_el_${sceneId}`);
+      if (cached) setElements(cached.data);
+    }
   }, []);
 
   useEffect(() => {

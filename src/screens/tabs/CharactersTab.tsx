@@ -30,6 +30,7 @@ import {
   subscribeCampaignCharacters,
 } from '../../services/characters';
 import { buildDefaultValues } from '../../engine/formula';
+import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CharacterSheet } from '../../components/characters/CharacterSheet';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
@@ -70,13 +71,21 @@ export function CharactersTab({
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const cacheKey = `chars_${campaign.id}`;
     const res = await listCampaignCharacters(campaign.id);
     setLoading(false);
     if (res.error) {
+      const cached = await loadOfflineCache<Character[]>(cacheKey);
+      if (cached) {
+        setCharacters(cached.data);
+        setError('Sem conexão — exibindo fichas em cache local (somente leitura).');
+        return;
+      }
       setError(res.error);
       return;
     }
     setCharacters(res.data);
+    await saveOfflineCache(cacheKey, res.data);
   }, [campaign.id]);
 
   useEffect(() => {

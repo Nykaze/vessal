@@ -27,6 +27,7 @@ import {
   joinCampaignByCode,
   listUserCampaigns,
 } from '../services/campaigns';
+import { loadOfflineCache, saveOfflineCache } from '../lib/offlineCache';
 import { Badge, Button, Card, EmptyState, Input, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
 
@@ -44,6 +45,7 @@ export function CampaignsScreen({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = useState(false);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
@@ -57,13 +59,25 @@ export function CampaignsScreen({
     if (!user) return;
     setLoading(true);
     setError(null);
+    const cacheKey = `campaigns_${user.id}`;
     const res = await listUserCampaigns(user.id);
     setLoading(false);
     if (res.error) {
+      const cached = await loadOfflineCache<CampaignWithRole[]>(cacheKey);
+      if (cached && cached.data.length > 0) {
+        setCampaigns(cached.data);
+        setSelectedId((prev) => prev ?? cached.data[0]?.id ?? null);
+        setOfflineMode(true);
+        setError('Sem conexão com o servidor de casa — exibindo último cache local (somente leitura).');
+        return;
+      }
+      setOfflineMode(false);
       setError(res.error);
       return;
     }
+    setOfflineMode(false);
     setCampaigns(res.data);
+    await saveOfflineCache(cacheKey, res.data);
     setSelectedId((prev) => {
       if (prev && res.data.some((c) => c.id === prev)) return prev;
       return res.data[0]?.id ?? null;
@@ -227,8 +241,8 @@ export function CampaignsScreen({
       </View>
 
       {error ? (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorBannerText}>{error}</Text>
+        <View style={[styles.errorBanner, offlineMode && styles.offlineBanner]}>
+          <Text style={[styles.errorBannerText, offlineMode && styles.offlineBannerText]}>{error}</Text>
         </View>
       ) : null}
 
@@ -425,6 +439,13 @@ const styles = StyleSheet.create({
   errorBannerText: {
     ...type.caption,
     color: colors.dangerText,
+  },
+  offlineBanner: {
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
+  },
+  offlineBannerText: {
+    color: colors.warningText,
   },
   mainArea: {
     flex: 1,

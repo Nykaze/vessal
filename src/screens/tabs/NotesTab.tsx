@@ -29,6 +29,7 @@ import {
   updateNoteOptimistic,
 } from '../../services/notes';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { Badge, Button, ConflictBanner, EmptyState, ScreenHeader } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
@@ -60,13 +61,22 @@ export function NotesTab({
 
   const load = useCallback(async () => {
     setLoading(true);
+    const cacheKey = `notes_${campaign.id}`;
     const res = await listCampaignNotes(campaign.id);
     setLoading(false);
     if (res.error) {
+      const cached = await loadOfflineCache<Note[]>(cacheKey);
+      if (cached) {
+        setNotes(cached.data);
+        setError('Sem conexão — exibindo anotações em cache local (somente leitura).');
+        return;
+      }
       setError(res.error);
       return;
     }
+    setError(null);
     setNotes(res.data);
+    await saveOfflineCache(cacheKey, res.data);
   }, [campaign.id]);
 
   useEffect(() => {
