@@ -1,0 +1,56 @@
+name: Deploy Telão Web (GitHub Pages)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web-display/package-lock.json
+
+      - name: Instalar dependências do telão
+        working-directory: web-display
+        run: npm ci
+
+      - name: Gerar exportação estática
+        working-directory: web-display
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VESSAL_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VESSAL_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: Enviar artefato para Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-display/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#0A0B12" />
+    <title>Vessal — Telão da Mesa</title>
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <section id="pair-screen" class="pair-screen">
+      <div class="pair-card">
+        <div class="brand-row">
+          <img src="./favicon.png" alt="Vessal" class="brand-icon" />
+          <div>
+            <h1>Vessal</h1>
+            <p class="subtitle">Telão da mesa ao vivo</p>
+          </div>
+        </div>
+
+        <form id="pair-form" class="pair-form">
+          <label for="display-code">Código curto da mesa</label>
+          <input
+            id="display-code"
+            name="display_code"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            maxlength="8"
+            placeholder="EX: AB12CD"
+            required
+          />
+
+          <label for="device-label">Nome deste monitor (opcional)</label>
+          <input
+            id="device-label"
+            name="device_label"
+            type="text"
+            maxlength="40"
+            placeholder="Ex.: TV da sala"
+          />
+
+          <button id="pair-submit" type="submit" class="btn-primary">Conectar à mesa</button>
+        </form>
+
+        <div id="pair-status" class="pair-status hidden" role="status"></div>
+      </div>
+    </section>
+
+    <main id="board-screen" class="board-screen hidden">
+      <canvas id="board"></canvas>
+
+      <aside id="initiative-panel" class="initiative-panel hidden" aria-label="Iniciativa">
+        <div class="init-header">
+          <span>Iniciativa</span>
+          <span id="init-round" class="init-round">R1</span>
+        </div>
+        <ul id="init-list" class="init-list"></ul>
+      </aside>
+
+      <div id="roll-toast" class="roll-toast hidden" role="status" aria-live="polite">
+        <div class="roll-meta" id="roll-meta"></div>
+        <div class="roll-body">
+          <span id="roll-expr" class="roll-expr"></span>
+          <strong id="roll-total" class="roll-total"></strong>
+        </div>
+      </div>
+
+      <div id="empty-scene-banner" class="empty-scene-banner hidden">
+        Aguardando o mestre ativar uma cena compartilhada.
+      </div>
+
+      <div id="hud-controls" class="hud-controls">
+        <span id="scene-badge" class="hud-pill"></span>
+        <button id="camera-mode-btn" type="button" class="hud-btn">Seguindo mestre</button>
+        <button id="fullscreen-btn" type="button" class="hud-btn">Tela cheia</button>
+        <button id="disconnect-btn" type="button" class="hud-btn hud-btn-ghost">Sair</button>
+      </div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

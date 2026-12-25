@@ -50,3 +50,7 @@ supabase/.branches/
 
 # verification temp files
 .verify-tmp/
+
+# web display build & deps
+web-display/node_modules/
+web-display/dist/

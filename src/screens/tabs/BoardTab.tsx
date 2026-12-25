@@ -23,6 +23,7 @@ import {
   ImagePlus,
   Layers,
   Lock,
+  Monitor,
   Pencil,
   Plus,
   Ruler,
@@ -44,8 +45,19 @@ import {
   SceneFogExplored,
   SceneLayer,
   SceneWall,
+  TableDisplay,
   WallType,
 } from '../../types/domain';
+import {
+  DisplayBroadcastSender,
+  approveTableDisplay,
+  createDisplayBroadcastSender,
+  listCampaignDisplays,
+  revokeTableDisplay,
+  subscribeCampaignDisplays,
+  syncDisplayMediaSignedUrls,
+} from '../../services/displays';
+import { DisplaysModal } from '../../components/board/DisplaysModal';
 import {
   SceneLiveChannel,
   SceneUpdatePatch,
@@ -113,8 +125,12 @@ export function BoardTab({
   const [remoteDrags, setRemoteDrags] = useState<Record<string, Point2D>>({});
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [characters, setCharacters] = useState<Character[]>([]);
+  const [displays, setDisplays] = useState<TableDisplay[]>([]);
+  const [showDisplaysModal, setShowDisplaysModal] = useState(false);
+  const [followCameraEnabled, setFollowCameraEnabled] = useState(true);
 
   const liveChannelRef = React.useRef<SceneLiveChannel | null>(null);
+  const displaySendersRef = React.useRef<Map<string, DisplayBroadcastSender>>(new Map());
   const pendingMovesRef = React.useRef<Set<string>>(new Set());
   const syncNoticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -262,6 +278,100 @@ export function BoardTab({
   useEffect(() => {
     loadScenesAndChars();
   }, [loadScenesAndChars]);
+
+  const loadDisplays = useCallback(async () => {
+    if (!isGm) return;
+    const res = await listCampaignDisplays(campaign.id);
+    if (!res.error) setDisplays(res.data);
+  }, [campaign.id, isGm]);
+
+  useEffect(() => {
+    if (!isGm) return;
+    loadDisplays();
+    return subscribeCampaignDisplays(campaign.id, () => loadDisplays());
+  }, [campaign.id, isGm, loadDisplays]);
+
+  // Mantém canais Broadcast ativos somente para telões aprovados
+  useEffect(() => {
+    if (!isGm) return;
+    const approvedSecrets = new Set(
+      displays.filter((d) => d.status === 'approved').map((d) => d.channel_secret)
+    );
+    const map = displaySendersRef.current;
+    for (const [secret, sender] of map.entries()) {
+      if (!approvedSecrets.has(secret)) {
+        sender.close();
+        map.delete(secret);
+      }
+    }
+    for (const secret of approvedSecrets) {
+      if (!map.has(secret)) {
+        map.set(secret, createDisplayBroadcastSender(secret));
+      }
+    }
+    return () => {};
+  }, [displays, isGm]);
+
+  useEffect(() => {
+    return () => {
+      for (const sender of displaySendersRef.current.values()) sender.close();
+      displaySendersRef.current.clear();
+    };
+  }, []);
+
+  const notifyDisplaysSync = useCallback((reason: string) => {
+    for (const sender of displaySendersRef.current.values()) {
+      sender.sendSync(reason);
+    }
+  }, []);
+
+  const charAvatarMap = useMemo(() => {
+    const out: Record<string, string | null> = {};
+    for (const c of characters) out[c.id] = c.avatar_asset_id;
+    return out;
+  }, [characters]);
+
+  // Sincroniza URLs assinadas de assets visibility='campaign' quando há telão aprovado
+  useEffect(() => {
+    if (!isGm || !activeScene) return;
+    const hasApproved = displays.some((d) => d.status === 'approved');
+    if (!hasApproved) return;
+    syncDisplayMediaSignedUrls(campaign.id, activeScene, elements, charAvatarMap).then(() =>
+      notifyDisplaysSync('media')
+    );
+  }, [isGm, campaign.id, activeScene?.id, activeScene?.map_asset_id, elements.length, displays.length, charAvatarMap, notifyDisplaysSync]);
+
+  const handleApproveDisplay = async (d: TableDisplay) => {
+    const res = await approveTableDisplay(d.id);
+    if (res.error || !res.data) {
+      Alert.alert('Erro', res.error ?? 'Falha ao aprovar telão.');
+      return;
+    }
+    setDisplays((prev) => prev.map((item) => (item.id === res.data!.id ? res.data! : item)));
+    await syncDisplayMediaSignedUrls(campaign.id, activeScene, elements, charAvatarMap);
+    notifyDisplaysSync('approved');
+  };
+
+  const handleRevokeDisplay = async (d: TableDisplay) => {
+    const sender = displaySendersRef.current.get(d.channel_secret);
+    sender?.sendRevoked();
+    const res = await revokeTableDisplay(d.id);
+    if (res.error || !res.data) {
+      Alert.alert('Erro', res.error ?? 'Falha ao revogar telão.');
+      return;
+    }
+    setDisplays((prev) => prev.map((item) => (item.id === res.data!.id ? res.data! : item)));
+  };
+
+  const handleCameraChange = useCallback(
+    (cam: { centerX: number; centerY: number; scale: number }) => {
+      if (!isGm || !followCameraEnabled) return;
+      for (const sender of displaySendersRef.current.values()) {
+        sender.sendCamera(cam.centerX, cam.centerY, cam.scale);
+      }
+    },
+    [isGm, followCameraEnabled]
+  );
 
   useEffect(() => {
     if (!activeScene) {
@@ -581,6 +691,7 @@ export function BoardTab({
     }
     setWalls((prev) => prev.map((w) => (w.id === res.data!.id ? res.data! : w)));
     setSelectedWall(res.data);
+    notifyDisplaysSync('door_state');
   };
 
   const handleSaveWallInspector = async (patch: {
@@ -665,6 +776,9 @@ export function BoardTab({
   const handleTokenDragLive = useCallback(
     (elementId: string, x: number, y: number) => {
       liveChannelRef.current?.broadcastDrag(elementId, x, y, currentUserId);
+      for (const sender of displaySendersRef.current.values()) {
+        sender.sendTokenDrag(elementId, x, y);
+      }
     },
     [currentUserId]
   );
@@ -688,6 +802,7 @@ export function BoardTab({
         return next;
       });
       liveChannelRef.current?.broadcastSyncPulse('token_moved');
+      notifyDisplaysSync('token_moved');
     }
     if (res.conflict) {
       showSyncNotice('Posição sincronizada com o servidor');
@@ -906,6 +1021,14 @@ export function BoardTab({
           <Pressable onPress={() => setShowSceneSettings(true)} style={styles.smallActionBtn}>
             <Settings2 size={15} color={colors.textPrimary} />
             <Text style={styles.smallActionText}>Cena</Text>
+          </Pressable>
+          <Pressable onPress={() => setShowDisplaysModal(true)} style={[styles.smallActionBtn, displays.some((d) => d.status === 'pending') && styles.smallActionGm]}>
+            <Monitor size={15} color={displays.some((d) => d.status === 'pending') ? colors.accentPrimary : colors.textPrimary} />
+            <Text style={styles.smallActionText}>
+              {displays.filter((d) => d.status === 'pending').length > 0
+                ? `Telão (${displays.filter((d) => d.status === 'pending').length})`
+                : 'Telão'}
+            </Text>
           </Pressable>
           <Pressable onPress={handleUploadMap} disabled={uploadingMap} style={styles.smallActionBtn}>
             <ImagePlus size={15} color={colors.textPrimary} />
@@ -1135,6 +1258,7 @@ export function BoardTab({
           onPlaceLightAt={handlePlaceLightAt}
           onMoveTokenCommit={handleMoveTokenCommit}
           onTokenDragLive={handleTokenDragLive}
+          onCameraChange={isGm ? handleCameraChange : undefined}
           onVisionPolygonsComputed={handleVisionPolygonsComputed}
           onCreateStroke={handleCreateStroke}
           onCreateFogRect={handleCreateFogRect}
@@ -1184,6 +1308,17 @@ export function BoardTab({
         onClose={() => setShowSceneSettings(false)}
         onSave={handleSaveSceneSettings}
         onClearExploredFog={handleClearExploredFog}
+      />
+
+      <DisplaysModal
+        visible={showDisplaysModal}
+        onClose={() => setShowDisplaysModal(false)}
+        campaign={campaign}
+        displays={displays}
+        followCameraEnabled={followCameraEnabled}
+        onToggleFollowCamera={setFollowCameraEnabled}
+        onApprove={handleApproveDisplay}
+        onRevoke={handleRevokeDisplay}
       />
 
       <TokenLightInspectorModal

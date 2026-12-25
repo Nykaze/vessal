@@ -103,3 +103,52 @@ export function subscribeCampaignDisplays(campaignId: string, onChange: () => vo
     supabase.removeChannel(channel);
   };
 }
+
+export interface DisplayBroadcastSender {
+  sendCamera: (centerX: number, centerY: number, scale: number) => void;
+  sendTokenDrag: (elementId: string, x: number, y: number) => void;
+  sendSync: (reason: string) => void;
+  sendRevoked: () => void;
+  close: () => void;
+}
+
+export function createDisplayBroadcastSender(channelSecret: string): DisplayBroadcastSender {
+  const channel = supabase.channel(`vessal-display:${channelSecret}`, {
+    config: { broadcast: { self: false } },
+  });
+  channel.subscribe();
+
+  return {
+    sendCamera: (centerX, centerY, scale) => {
+      channel.send({
+        type: 'broadcast',
+        event: 'camera',
+        payload: { centerX, centerY, scale },
+      });
+    },
+    sendTokenDrag: (elementId, x, y) => {
+      channel.send({
+        type: 'broadcast',
+        event: 'token_drag',
+        payload: { elementId, x, y },
+      });
+    },
+    sendSync: (reason) => {
+      channel.send({
+        type: 'broadcast',
+        event: 'sync',
+        payload: { reason, at: Date.now() },
+      });
+    },
+    sendRevoked: () => {
+      channel.send({
+        type: 'broadcast',
+        event: 'revoked',
+        payload: { at: Date.now() },
+      });
+    },
+    close: () => {
+      supabase.removeChannel(channel);
+    },
+  };
+}

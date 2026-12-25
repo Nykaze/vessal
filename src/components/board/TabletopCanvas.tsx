@@ -72,6 +72,7 @@ interface TabletopCanvasProps {
   onPlaceLightAt: (x: number, y: number) => void;
   onMoveTokenCommit: (el: SceneElement, x: number, y: number) => void;
   onTokenDragLive?: (elId: string, x: number, y: number) => void;
+  onCameraChange?: (cam: { centerX: number; centerY: number; scale: number }) => void;
   onVisionPolygonsComputed?: (
     polys: { tokenId: string; origin: Point2D; points: Point2D[]; wallSig: string }[]
   ) => void;
@@ -231,6 +232,7 @@ export function TabletopCanvas({
   onPlaceLightAt,
   onMoveTokenCommit,
   onTokenDragLive,
+  onCameraChange,
   onVisionPolygonsComputed,
   onCreateStroke,
   onCreateFogRect,
@@ -250,6 +252,7 @@ export function TabletopCanvas({
   const dragTokenRef = useRef<{ el: SceneElement; startX: number; startY: number } | null>(null);
   const lastValidPosRef = useRef<Point2D | null>(null);
   const lastBroadcastAtRef = useRef(0);
+  const lastCamBroadcastAtRef = useRef(0);
   const strokeRef = useRef<Point[]>([]);
   const rectStartRef = useRef<Point | null>(null);
   const rulerStartRef = useRef<Point | null>(null);
@@ -330,6 +333,18 @@ export function TabletopCanvas({
     }, 100);
     return () => clearInterval(timer);
   }, [hasFlicker]);
+
+  useEffect(() => {
+    if (!onCameraChange) return;
+    const now = Date.now();
+    if (now - lastCamBroadcastAtRef.current < 120) return;
+    lastCamBroadcastAtRef.current = now;
+    onCameraChange({
+      centerX: (size.width / 2 - camera.tx) / camera.scale,
+      centerY: (size.height / 2 - camera.ty) / camera.scale,
+      scale: camera.scale,
+    });
+  }, [camera, size, onCameraChange]);
 
   const screenToWorld = (sx: number, sy: number): Point => ({
     x: (sx - camera.tx) / camera.scale,
