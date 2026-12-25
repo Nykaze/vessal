@@ -18,6 +18,12 @@ import {
   markOtaNoticeSeen,
 } from './src/services/otaUpdates';
 import { UpdateNoticeBanner } from './src/components/common/UpdateNoticeBanner';
+import {
+  ApkReleaseInfo,
+  checkLatestApkRelease,
+  snoozeApkVersion,
+} from './src/services/apkReleaseCheck';
+import { ApkUpdateModal } from './src/components/common/ApkUpdateModal';
 import { colors } from './src/theme/tokens';
 
 export type RootStackParamList = {
@@ -44,13 +50,16 @@ const vessalNavTheme = {
 function AppNavigator() {
   const { session, loading } = useAuth();
   const [otaNotice, setOtaNotice] = useState<AppliedOtaNotice | null>(null);
+  const [apkRelease, setApkRelease] = useState<ApkReleaseInfo | null>(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       const notice = await getUnseenOtaNotice();
       if (active && notice) setOtaNotice(notice);
-      await fetchSilentOtaUpdate();
+      fetchSilentOtaUpdate();
+      const latest = await checkLatestApkRelease();
+      if (active && latest) setApkRelease(latest);
     })();
     return () => {
       active = false;
@@ -79,6 +88,13 @@ function AppNavigator() {
           />
         ) : null}
         <LoginScreen />
+        <ApkUpdateModal
+          release={apkRelease}
+          onDismiss={() => {
+            if (apkRelease) snoozeApkVersion(apkRelease.version);
+            setApkRelease(null);
+          }}
+        />
       </View>
     );
   }
@@ -120,6 +136,13 @@ function AppNavigator() {
         </Stack.Screen>
       </Stack.Navigator>
       </NavigationContainer>
+      <ApkUpdateModal
+        release={apkRelease}
+        onDismiss={() => {
+          if (apkRelease) snoozeApkVersion(apkRelease.version);
+          setApkRelease(null);
+        }}
+      />
     </View>
   );
 }
