@@ -1,155 +1,134 @@
 # Vessal
 
-Aplicativo mobile e tablet (Expo / React Native + Supabase) para jogar RPG em grupo: campanhas, sistemas modulares definidos por dados, fichas sincronizadas, anotações com escopo, imagens privadas comprimidas e quadro visual com Skia.
+Aplicativo mobile e tablet (Expo / React Native + Supabase self-hosted no home lab) para jogar RPG em grupo: campanhas, sistemas modulares definidos por dados, fichas sincronizadas, anotações com escopo, imagens privadas comprimidas e quadro visual com Skia.
 
-- **Esquema de deep link:** `vessal://`
-- **Retorno OAuth:** `vessal://auth/callback`
-- **Convite de campanha:** `vessal://join/<CODIGO>`
+- **Esquema de deep link:** `vessal://` (`vessal://auth/callback`, `vessal://join/<CODIGO>`)
 - **Package Android / Bundle ID iOS:** `com.vessal.app`
-- **Backend:** 100% Supabase (Postgres + Auth social + Realtime + Storage). Nenhum servidor próprio.
+- **Endereço público da API (home lab via Tailscale Funnel `:8443`):**
+  ```text
+  https://taverna-do-mestre.rove-draco.ts.net:8443
+  ```
+- **Painel administrativo (Supabase Studio):** apenas rede local / Tailscale (`http://192.168.0.111:13001` ou `http://100.74.216.1:13001`), protegido por Basic Auth. **Nunca exposto pela internet.**
+- **Banco Postgres:** apenas loopback do home lab (`127.0.0.1:15432`). **Nunca exposto pela internet.**
+- **Taverna do Mestre:** porta `:443` permanece 100% separada e intocada.
 
 ---
 
-## 1. Subir o projeto no Supabase (produção)
+## 1. Login social (Google / Microsoft / Apple)
 
-1. Acesse [supabase.com](https://supabase.com), crie um projeto novo (região mais próxima, ex.: `South America (São Paulo)`).
-2. No painel do projeto, em **Project Settings → API**, copie:
-   - **Project URL** (`https://<SEU-PROJECT-REF>.supabase.co`)
-   - **anon / publishable key** (NUNCA use a `service_role` key no app!)
-3. Na raiz deste repositório, copie `.env.example` para `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-   Preencha com os dois valores acima. O arquivo `.env` está no `.gitignore` e nunca é commitado.
-4. Aplique a migration inicial (`supabase/migrations/20260101000001_initial_schema.sql`):
-   - **Via CLI:**
-     ```bash
-     npx supabase login
-     npx supabase link --project-ref <SEU-PROJECT-REF>
-     npx supabase db push
-     ```
-   - **Ou manual:** abra **SQL Editor → New Query**, cole o conteúdo de `supabase/migrations/20260101000001_initial_schema.sql` e clique em **Run**.
-5. Em **Authentication → URL Configuration**:
-   - **Site URL:** `vessal://auth/callback`
-   - **Redirect URLs:** adicione `vessal://auth/callback` e `vessal://**`
-6. Em **Authentication → Settings → User Signups / Account Linking**:
-   - Ative **Enable Manual Linking** (permite vincular Google/Apple/Microsoft à mesma conta pelo app em **Perfil → Contas vinculadas**).
-   - O Supabase já evita contas duplicadas automaticamente para provedores que confirmam o e-mail verificado (e a tabela `profiles` possui índice único em `lower(email)` como defesa extra).
-7. **Desabilite login por e-mail/senha** em **Authentication → Sign In / Providers → Email** (o Vessal usa apenas login social).
+O servidor GoTrue está configurado com **e-mail e senha desabilitados no servidor** (`GOTRUE_EXTERNAL_EMAIL_ENABLED=false`) e **vínculo manual de contas ativo** (`GOTRUE_SECURITY_MANUAL_LINKING_ENABLED=true`).
 
----
-
-## 2. Configurar provedores de login social
-
-Em todos os provedores, o **endereço de retorno (callback)** que você cadastra no painel do provedor é:
+Em todos os provedores, o **endereço de retorno (Authorized redirect URI)** é:
 
 ```text
-https://<SEU-PROJECT-REF>.supabase.co/auth/v1/callback
+https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback
 ```
 
-Substitua `<SEU-PROJECT-REF>` pelo identificador do seu projeto Supabase. O app já está pronto para Google, Apple e Microsoft — basta ativar e colar as chaves no Supabase, sem mudar código.
-
-### 2.1 Google (obrigatório)
-1. Abra o [Google Cloud Console](https://console.cloud.google.com) e crie/selecione um projeto.
-2. Vá em **APIs & Services → OAuth consent screen**:
-   - Escolha **External**, preencha nome (`Vessal`), e-mail de suporte e salve.
-   - Adicione os escopos `openid`, `email` e `profile`.
-   - Enquanto o app estiver em modo *Testing*, adicione os e-mails Gmail do grupo em **Test users**.
-3. Vá em **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
-   - Application type: **Web application**
+### 1.1 Google (obrigatório)
+1. Acesse o [Google Cloud Console](https://console.cloud.google.com) e crie/selecione um projeto.
+2. Em **APIs & Services → OAuth consent screen**:
+   - Tipo: **External** → nome `Vessal`, seu e-mail de suporte → salve.
+   - Escopos: adicione `openid`, `email` e `profile`.
+   - Enquanto o app estiver em modo *Testing*, adicione o seu Gmail e os Gmails do grupo em **Test users**.
+3. Em **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
+   - Tipo: **Web application**
    - Authorized redirect URIs:
      ```text
-     https://<SEU-PROJECT-REF>.supabase.co/auth/v1/callback
+     https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback
      ```
-4. Copie **Client ID** e **Client Secret**.
-5. No Supabase: **Authentication → Sign In / Providers → Google** → ative, cole **Client ID** e **Client Secret** e salve.
-
-### 2.2 Microsoft / Outlook (opcional, gratuito)
-1. Abra o [Microsoft Entra admin center](https://entra.microsoft.com) (ou Azure Portal → App registrations).
-2. Clique em **New registration**:
-   - Name: `Vessal`
-   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
-   - Redirect URI: plataforma **Web**, valor:
-     ```text
-     https://<SEU-PROJECT-REF>.supabase.co/auth/v1/callback
-     ```
-3. Copie o **Application (client) ID**.
-4. Em **Certificates & secrets → New client secret**, crie um segredo e copie o **Value** (não o Secret ID).
-5. Em **API permissions**, garanta `openid`, `email` e `profile` (Microsoft Graph).
-6. No Supabase: **Authentication → Sign In / Providers → Azure** → ative, cole **Client ID**, **Secret** e em **Azure Tenant URL** coloque:
-   ```text
-   https://login.microsoftonline.com/common
+4. Copie o **Client ID** e o **Client Secret**.
+5. No home lab (via SSH), edite `/home/umbrel/vessal-supabase/.env`:
+   ```bash
+   nano /home/umbrel/vessal-supabase/.env
    ```
-7. Salve.
+   Preencha e salve:
+   ```env
+   GOTRUE_EXTERNAL_GOOGLE_ENABLED=true
+   GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID=<seu-client-id>
+   GOTRUE_EXTERNAL_GOOGLE_SECRET=<seu-client-secret>
+   ```
+6. Reinicie só o serviço de Auth:
+   ```bash
+   cd /home/umbrel/vessal-supabase && docker compose up -d auth
+   ```
+   Nenhuma mudança no código do app é necessária!
 
-### 2.3 Apple (opcional — exige conta Apple Developer paga)
-> **Nota:** Configurar *Sign in with Apple* exige assinatura ativa do **Apple Developer Program** (US$ 99/ano).
+### 1.2 Microsoft / Outlook (opcional, gratuito)
+1. No [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations → New registration** (`Vessal`, contas pessoais e organizacionais).
+2. Redirect URI (**Web**): `https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback`.
+3. Crie um **Client secret** e copie o **Value** + o **Application (client) ID**.
+4. Em `/home/umbrel/vessal-supabase/.env`, preencha `GOTRUE_EXTERNAL_AZURE_ENABLED=true`, `GOTRUE_EXTERNAL_AZURE_CLIENT_ID` e `GOTRUE_EXTERNAL_AZURE_SECRET`, depois rode `docker compose up -d auth`.
 
-1. No [Apple Developer Portal](https://developer.apple.com/account), em **Certificates, Identifiers & Profiles**:
-   - Crie um **App ID** com bundle ID `com.vessal.app` e habilite **Sign in with Apple**.
-   - Crie um **Services ID** (ex.: `com.vessal.app.auth`), habilite **Sign in with Apple → Configure**:
-     - Primary App ID: `com.vessal.app`
-     - Domains: `<SEU-PROJECT-REF>.supabase.co`
-     - Return URLs: `https://<SEU-PROJECT-REF>.supabase.co/auth/v1/callback`
-   - Em **Keys**, crie uma nova chave com **Sign in with Apple**, baixe o arquivo `.p8` e anote o **Key ID** e o **Team ID**.
-2. Gere o **Secret Key (JWT)** exigido pelo Supabase (ferramenta oficial no docs do Supabase Auth Apple) usando o `.p8`, `Team ID`, `Key ID` e o `Services ID`.
-3. No Supabase: **Authentication → Sign In / Providers → Apple** → ative, cole o **Services ID** em Client IDs e o JWT em Secret Key.
-
----
-
-## 3. Desenvolvimento local com Supabase CLI
-
-Para validar tudo sem projeto na nuvem:
-
-```bash
-# Requer Docker Desktop rodando
-npx supabase start
-npx supabase status
-```
-
-Copie `API URL` e `anon key` exibidos por `npx supabase status` para o `.env` local.
-Para usar com o celular Android conectado via USB (`adb`):
-
-```bash
-adb reverse tcp:54321 tcp:54321
-```
-
-Script de verificação de RLS, vínculo de contas e concorrência:
-
-```bash
-node scripts/verify-stage1.mjs
-```
+### 1.3 Apple (opcional)
+Fora do escopo por enquanto porque exige assinatura ativa do **Apple Developer Program** (US$ 99/ano). Quando decidir ativar, crie App ID (`com.vessal.app`), Services ID e chave `.p8` apontando para o mesmo callback.
 
 ---
 
-## 4. Testes unitários do motor modular
+## 2. Backup automático e restauração (em linguagem simples)
 
-```bash
-node --test tests/engine.test.mjs
-```
+O container `vessal-backup` roda todo dia às **03:30 UTC (00:30 BRT)**, salva o banco (`postgres-DATA.sql.gz`) e as imagens (`storage-DATA.tar.gz`) em `/home/umbrel/vessal-backups/` e apaga arquivos com mais de **14 dias**.
+
+- **Conferir se o backup rodou:**
+  ```bash
+  tail -n 20 /home/umbrel/vessal-backups/backup.log
+  ls -lh /home/umbrel/vessal-backups/
+  ```
+  Procure por linhas terminando com `OK: postgres-... storage-...`.
+- **Rodar backup agora manualmente:**
+  ```bash
+  docker exec vessal-backup /bin/sh /scripts/backup.sh
+  ```
+- **Restaurar um backup (substitui banco e imagens atuais — faça um backup antes!):**
+  ```bash
+  cd /home/umbrel/vessal-supabase
+  sh scripts/restore.sh /home/umbrel/vessal-backups/postgres-AAAA-MM-DD_HHMMSS.sql.gz /home/umbrel/vessal-backups/storage-AAAA-MM-DD_HHMMSS.tar.gz
+  docker compose restart rest storage auth realtime
+  ```
 
 ---
 
-## 5. Build Android local (Galaxy M12 / arm64)
+## 3. Operação no dia a dia
 
-No Windows PowerShell, aponte para JDK 17 e Android SDK:
-
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot"
-$env:ANDROID_HOME = "C:\Users\gabs\AppData\Local\Android\Sdk"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-cd android
-.\gradlew.bat assembleRelease
-```
+- **Ver status dos serviços:**
+  ```bash
+  cd /home/umbrel/vessal-supabase && docker compose ps
+  ```
+- **Reiniciar toda a pilha:**
+  ```bash
+  cd /home/umbrel/vessal-supabase && docker compose restart
+  ```
+  Todos os containers usam `restart: unless-stopped`, então voltam sozinhos se o notebook reiniciar.
+- **Atualizar o Supabase com segurança:**
+  1. Faça um backup manual (`docker exec vessal-backup /bin/sh /scripts/backup.sh`) e confira `OK` no log.
+  2. Em `docker-compose.yml`, atualize as tags desejadas (sempre uma de cada vez quando possível).
+  3. Rode `docker compose pull && docker compose up -d`.
+  4. Verifique `docker compose ps` e `docker compose logs --tail 30`.
+- **Se a internet da casa cair no meio da sessão:**
+  - O app continua abrindo normalmente e exibe a **última campanha lida do cache local** em modo **somente leitura**, com um aviso claro no topo (`"Sem conexão com o servidor de casa — exibindo último cache local."`).
+  - Assim que a internet (ou energia) voltar, o Tailscale Funnel reconecta sozinho em segundos; puxe a tela para baixo ou reabra a aba para voltar a sincronizar e editar.
+- **Conferir o túnel público:**
+  ```bash
+  docker exec tailscale_web_1 tailscale funnel status
+  ```
+  A porta `443` é da Taverna do Mestre; a porta `8443` é da API do Vessal.
 
 ---
 
-## 6. Segurança e dados
+## 4. Segurança e build do app
 
-- **Nenhuma chave secreta (`service_role`) vai para o aplicativo ou Git.**
-- **RLS ativa em todas as tabelas** desde a primeira migration:
-  - Jogador **nunca** lê ficha `gm_only` (monstros/NPCs privados), anotação `scope = 'gm'`, elemento de quadro `layer = 'gm'` nem imagem `gm_only` no Storage — nem via API REST direta.
-  - Mestre **nunca** lê anotação `scope = 'personal'` de outro usuário.
-- **Armazenamento de sessão:** `expo-secure-store` (Android Keystore / iOS Keychain), em blocos de 1800 bytes para suportar JWTs maiores sem truncamento.
-- **Imagens:** bucket privado (`vessal-media`), limite de 5 MB, tipos permitidos `image/jpeg`, `image/png`, `image/webp`, leitura apenas via URL assinada.
-- **Concorrência:** escrita otimista usando coluna `version`; conflitos preservam o rascunho local de quem editava.
+- Na raiz do repositório, `.env` contém **apenas**:
+  - `EXPO_PUBLIC_SUPABASE_URL=https://taverna-do-mestre.rove-draco.ts.net:8443`
+  - `EXPO_PUBLIC_SUPABASE_ANON_KEY=<chave-publica-anon>` (nunca a `service_role`!)
+- O `.env` e `*.keystore` estão no `.gitignore` e nunca são commitados.
+- Testes unitários do motor modular:
+  ```bash
+  node --test tests/engine.test.mjs
+  ```
+- Build Android release local (Windows PowerShell):
+  ```powershell
+  $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot"
+  $env:ANDROID_HOME = "C:\Users\gabs\AppData\Local\Android\Sdk"
+  $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+  cd android
+  .\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+  ```
