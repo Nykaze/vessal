@@ -9,6 +9,7 @@ import {
   FileText,
   ListOrdered,
   Map as MapIcon,
+  Package,
   Settings2,
   Shield,
   Skull,
@@ -29,6 +30,7 @@ import { CharactersTab } from './tabs/CharactersTab';
 import { SystemTab } from './tabs/SystemTab';
 import { NotesTab } from './tabs/NotesTab';
 import { BoardTab } from './tabs/BoardTab';
+import { ItemsTab } from './tabs/ItemsTab';
 import { AssetImage } from '../components/common/AssetImage';
 import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
@@ -36,10 +38,11 @@ import { Alert } from 'react-native';
 import { Badge, Button, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
-export type WorkspaceTab = 'sheets' | 'board' | 'notes' | 'system';
+export type WorkspaceTab = 'sheets' | 'items' | 'board' | 'notes' | 'system';
 
 const TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'sheets', label: 'Fichas' },
+  { id: 'items', label: 'Itens' },
   { id: 'board', label: 'Quadro' },
   { id: 'notes', label: 'Anotações' },
   { id: 'system', label: 'Sistema' },
@@ -93,6 +96,7 @@ export function CampaignWorkspaceScreen({
   const renderTabIcon = (tabId: WorkspaceTab, active: boolean) => {
     const color = active ? colors.accentPrimary : colors.textSecondary;
     if (tabId === 'sheets') return <BookOpen size={iconSize.md} color={color} />;
+    if (tabId === 'items') return <Package size={iconSize.md} color={color} />;
     if (tabId === 'board') return <MapIcon size={iconSize.md} color={color} />;
     if (tabId === 'notes') return <FileText size={iconSize.md} color={color} />;
     return <SlidersHorizontal size={iconSize.md} color={color} />;
@@ -189,6 +193,16 @@ export function CampaignWorkspaceScreen({
               </Pressable>
             );
           }}
+        />
+      );
+    }
+    if (activeTab === 'items') {
+      return (
+        <ItemsTab
+          campaign={campaign}
+          system={system}
+          currentUserId={user?.id ?? ''}
+          isGm={isGm}
         />
       );
     }
