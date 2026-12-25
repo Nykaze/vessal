@@ -31,6 +31,7 @@
 
 ## VTT Profissional + Telão Web (em andamento)
 - [x] **Bloco 1 — Modelo de dados e RLS:** migration `20260101000003_vtt_scene_model.sql` aplicada no Postgres do home lab (`scenes` com grade quadrada/hex, offset, opacidade, escuridão, névoa e colisão; `scene_elements` com `asset_id` e `type='light'`; `scene_walls` 100% GM-only + espelho sanitizado `scene_walls_player` mascarando portas secretas por trigger; `scene_fog_explored`; `campaigns.display_code` + `table_displays` + `table_display_media` + RPCs seguras). Provado 10/10 na API HTTPS real via `scripts/verify-vtt-bloco1.mjs`.
+- [x] **Bloco 2 — Editor do mestre:** `WallInspectorModal`, `SceneSettingsModal`, `TokenLightInspectorModal`, editor ponto a ponto de paredes/portas/janelas/portas secretas/terreno no `TabletopCanvas` (snap na grade + snap magnético de vértice, fechar sala, desfazer), barra flutuante de toque rápido em portas durante o jogo (abrir/fechar/trancar/revelar), grade quadrada e hexagonal com offset/opacidade, tokens com imagem/rotação/tamanho/barra de vida/visão/luz e fontes de luz soltas. Typecheck 0 erros.
 
 ## Pendências do Gabriel
 1. Google Cloud Console: criar OAuth Client ID Web com callback `https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback`, colar `GOTRUE_EXTERNAL_GOOGLE_ENABLED=true`, Client ID e Secret em `/home/umbrel/vessal-supabase/.env` e rodar `docker compose up -d auth`.

@@ -9,9 +9,12 @@ import {
   View,
 } from 'react-native';
 import {
+  BrickWall,
   ChevronDown,
   ChevronUp,
   CloudFog,
+  DoorClosed,
+  DoorOpen,
   Eraser,
   Eye,
   EyeOff,
@@ -19,21 +22,32 @@ import {
   Hand,
   ImagePlus,
   Layers,
+  Lock,
   Pencil,
   Plus,
   Ruler,
+  Settings2,
+  SlidersHorizontal,
+  Sun,
   Trash2,
   Type as TypeIcon,
+  Undo2,
+  Unlock,
   X,
 } from 'lucide-react-native';
 import {
   Campaign,
   Character,
+  DoorState,
   Scene,
   SceneElement,
   SceneLayer,
+  SceneWall,
+  WallType,
 } from '../../types/domain';
 import {
+  SceneUpdatePatch,
+  clearSceneFogExplored,
   createScene,
   createSceneElement,
   deleteSceneElement,
@@ -41,16 +55,37 @@ import {
   listSceneElements,
   moveSceneElement,
   subscribeSceneElements,
+  subscribeSceneMeta,
   updateScene,
+  updateSceneElement,
 } from '../../services/scenes';
+import {
+  createSceneWall,
+  deleteSceneWall,
+  listSceneWalls,
+  setDoorState,
+  subscribeSceneWalls,
+  updateSceneWall,
+} from '../../services/walls';
 import { listCampaignCharacters } from '../../services/characters';
 import { getAssetMeta, pickAndUploadImage } from '../../services/media';
 import { getSignedAssetUrl } from '../../services/signedUrlCache';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { BoardTool, TabletopCanvas } from '../../components/board/TabletopCanvas';
+import { WallInspectorModal } from '../../components/board/WallInspectorModal';
+import { SceneSettingsModal } from '../../components/board/SceneSettingsModal';
+import { TokenLightInspectorModal } from '../../components/board/TokenLightInspectorModal';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
-import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
+import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
+
+const WALL_TYPE_CHIPS: { id: WallType; label: string; color: string }[] = [
+  { id: 'wall', label: 'Parede', color: '#E5E9F0' },
+  { id: 'door', label: 'Porta', color: '#E6BE6A' },
+  { id: 'window', label: 'Janela', color: '#5EC4D4' },
+  { id: 'secret_door', label: 'Secreta', color: '#B892E6' },
+  { id: 'terrain', label: 'Terreno', color: '#D48A4E' },
+];
 
 export function BoardTab({
   campaign,
@@ -66,6 +101,7 @@ export function BoardTab({
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [activeSceneId, setActiveSceneId] = useState<string | null>(campaign.active_scene_id);
   const [elements, setElements] = useState<SceneElement[]>([]);
+  const [walls, setWalls] = useState<SceneWall[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [mapUrl, setMapUrl] = useState<string | null>(null);
   const [tokenUrls, setTokenUrls] = useState<Record<string, string>>({});
@@ -74,13 +110,25 @@ export function BoardTab({
   const [layer, setLayer] = useState<SceneLayer>('shared');
   const [toolbarOpen, setToolbarOpen] = useState(true);
   const [selectedEl, setSelectedEl] = useState<SceneElement | null>(null);
+  const [selectedWall, setSelectedWall] = useState<SceneWall | null>(null);
 
+  // Estado do editor de paredes ponto a ponto
+  const [wallTypeDraft, setWallTypeDraft] = useState<WallType>('wall');
+  const [wallSnapEnabled, setWallSnapEnabled] = useState(true);
+  const [draftChainOrigin, setDraftChainOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [draftWallStart, setDraftWallStart] = useState<{ x: number; y: number } | null>(null);
+  const [sessionWallIds, setSessionWallIds] = useState<string[]>([]);
+
+  // Modais
   const [showNewScene, setShowNewScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [showAddToken, setShowAddToken] = useState(false);
   const [customTokenLabel, setCustomTokenLabel] = useState('');
   const [textModalPos, setTextModalPos] = useState<{ x: number; y: number } | null>(null);
   const [textInput, setTextInput] = useState('');
+  const [showSceneSettings, setShowSceneSettings] = useState(false);
+  const [editingWallModal, setEditingWallModal] = useState(false);
+  const [editingElModal, setEditingElModal] = useState(false);
   const [uploadingMap, setUploadingMap] = useState(false);
 
   const activeScene = scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? null;
@@ -123,6 +171,22 @@ export function BoardTab({
     }
   }, []);
 
+  const loadWalls = useCallback(
+    async (sceneId: string) => {
+      const res = await listSceneWalls(sceneId, isGm);
+      if (!res.error) {
+        setWalls(res.data);
+        await saveOfflineCache(`scene_walls_${sceneId}_${isGm ? 'gm' : 'pl'}`, res.data);
+      } else {
+        const cached = await loadOfflineCache<SceneWall[]>(
+          `scene_walls_${sceneId}_${isGm ? 'gm' : 'pl'}`
+        );
+        if (cached) setWalls(cached.data);
+      }
+    },
+    [isGm]
+  );
+
   useEffect(() => {
     loadScenesAndChars();
   }, [loadScenesAndChars]);
@@ -130,13 +194,24 @@ export function BoardTab({
   useEffect(() => {
     if (!activeScene) {
       setElements([]);
+      setWalls([]);
       setMapUrl(null);
       return;
     }
     loadElements(activeScene.id);
-    const unsub = subscribeSceneElements(activeScene.id, () => loadElements(activeScene.id));
-    return unsub;
-  }, [activeScene?.id, loadElements]);
+    loadWalls(activeScene.id);
+    const unsubEl = subscribeSceneElements(activeScene.id, () => loadElements(activeScene.id));
+    const unsubWalls = subscribeSceneWalls(activeScene.id, isGm, () => loadWalls(activeScene.id));
+    const unsubMeta = subscribeSceneMeta(activeScene.id, (fresh) => {
+      if (!fresh) return;
+      setScenes((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
+    });
+    return () => {
+      unsubEl();
+      unsubWalls();
+      unsubMeta();
+    };
+  }, [activeScene?.id, isGm, loadElements, loadWalls]);
 
   // Resolve URL assinada do mapa
   useEffect(() => {
@@ -157,7 +232,7 @@ export function BoardTab({
     };
   }, [activeScene?.map_asset_id]);
 
-  // Resolve miniaturas dos personagens vinculados aos tokens
+  // Resolve miniaturas dos personagens E dos assets diretos de token
   useEffect(() => {
     let alive = true;
     const resolveThumbs = async () => {
@@ -169,13 +244,31 @@ export function BoardTab({
         const signed = await getSignedAssetUrl(meta.thumb_path ?? meta.storage_path);
         if (signed) next[c.id] = signed;
       }
+      for (const el of elements) {
+        if (el.type !== 'token' || !el.asset_id) continue;
+        const meta = await getAssetMeta(el.asset_id);
+        if (!meta) continue;
+        const signed = await getSignedAssetUrl(meta.thumb_path ?? meta.storage_path);
+        if (signed) next[el.asset_id] = signed;
+      }
       if (alive) setTokenUrls(next);
     };
     resolveThumbs();
     return () => {
       alive = false;
     };
-  }, [characters]);
+  }, [characters, elements]);
+
+  const resetWallChain = () => {
+    setDraftWallStart(null);
+    setDraftChainOrigin(null);
+  };
+
+  const handleSelectTool = (next: BoardTool) => {
+    setTool(next);
+    if (next !== 'wall') resetWallChain();
+    if (next !== 'select' && next !== 'wall') setSelectedWall(null);
+  };
 
   const handleCreateScene = async () => {
     const res = await createScene({
@@ -190,6 +283,24 @@ export function BoardTab({
     setActiveSceneId(res.data.id);
     setNewSceneName('');
     setShowNewScene(false);
+  };
+
+  const handleSaveSceneSettings = async (patch: SceneUpdatePatch) => {
+    if (!activeScene || !isGm) return;
+    const res = await updateScene(activeScene.id, patch);
+    if (res.error || !res.data) {
+      Alert.alert('Erro', res.error ?? 'Falha ao salvar configurações da cena.');
+      return;
+    }
+    setScenes((prev) => prev.map((s) => (s.id === res.data!.id ? res.data! : s)));
+    setShowSceneSettings(false);
+  };
+
+  const handleClearExploredFog = async () => {
+    if (!activeScene || !isGm) return;
+    const res = await clearSceneFogExplored(activeScene.id);
+    if (res.error) Alert.alert('Erro', res.error);
+    else Alert.alert('Memória limpa', 'A névoa explorada desta cena foi reiniciada.');
   };
 
   const handleUploadMap = async () => {
@@ -226,6 +337,7 @@ export function BoardTab({
   const handleAddToken = async (character?: Character) => {
     if (!activeScene) return;
     const tokenLayer: SceneLayer = isGm ? layer : 'shared';
+    const cellSize = Number(activeScene.grid_size) || 64;
     const res = await createSceneElement({
       scene_id: activeScene.id,
       campaign_id: campaign.id,
@@ -233,13 +345,18 @@ export function BoardTab({
       layer: tokenLayer,
       owner_id: currentUserId,
       character_id: character?.id ?? null,
+      asset_id: character?.avatar_asset_id ?? null,
       x: 192,
       y: 192,
-      width: 56,
-      height: 56,
+      width: cellSize,
+      height: cellSize,
       z_index: 20,
       data_json: {
         label: character?.name ?? (customTokenLabel.trim() || 'Token'),
+        sizeCells: 1,
+        isPlayerVision: character ? character.type === 'pc' : tokenLayer === 'shared',
+        vision: { enabled: true, rangeCells: 8, darkvisionCells: 0 },
+        light: { enabled: false, brightCells: 4, dimCells: 8, color: '#F5B54D', intensity: 0.85, flicker: false },
         color:
           character?.type === 'monster'
             ? '#B83B3B'
@@ -255,8 +372,161 @@ export function BoardTab({
     }
   };
 
+  const handleWallTapPoint = async (pt: { x: number; y: number }) => {
+    if (!activeScene || !isGm) return;
+    if (!draftWallStart) {
+      setDraftWallStart(pt);
+      setDraftChainOrigin(pt);
+      return;
+    }
+    if (Math.hypot(pt.x - draftWallStart.x, pt.y - draftWallStart.y) < 4) return;
+    const res = await createSceneWall({
+      scene_id: activeScene.id,
+      campaign_id: campaign.id,
+      x1: draftWallStart.x,
+      y1: draftWallStart.y,
+      x2: pt.x,
+      y2: pt.y,
+      wall_type: wallTypeDraft,
+      door_state: wallTypeDraft === 'secret_door' ? 'secret' : 'closed',
+    });
+    if (res.error || !res.data) {
+      Alert.alert('Erro na parede', res.error ?? 'Falha ao salvar segmento.');
+      return;
+    }
+    setWalls((prev) => [...prev, res.data!]);
+    setSessionWallIds((prev) => [...prev, res.data!.id]);
+    setDraftWallStart(pt);
+  };
+
+  const handleCloseRoom = async () => {
+    if (!activeScene || !isGm || !draftWallStart || !draftChainOrigin) return;
+    if (Math.hypot(draftWallStart.x - draftChainOrigin.x, draftWallStart.y - draftChainOrigin.y) < 8) {
+      resetWallChain();
+      return;
+    }
+    const res = await createSceneWall({
+      scene_id: activeScene.id,
+      campaign_id: campaign.id,
+      x1: draftWallStart.x,
+      y1: draftWallStart.y,
+      x2: draftChainOrigin.x,
+      y2: draftChainOrigin.y,
+      wall_type: wallTypeDraft,
+      door_state: wallTypeDraft === 'secret_door' ? 'secret' : 'closed',
+    });
+    if (res.data) {
+      setWalls((prev) => [...prev, res.data!]);
+      setSessionWallIds((prev) => [...prev, res.data!.id]);
+    }
+    resetWallChain();
+  };
+
+  const handleUndoWall = async () => {
+    if (sessionWallIds.length === 0) {
+      resetWallChain();
+      return;
+    }
+    const lastId = sessionWallIds[sessionWallIds.length - 1];
+    const lastWall = walls.find((w) => w.id === lastId);
+    const res = await deleteSceneWall(lastId);
+    if (!res.error) {
+      setWalls((prev) => prev.filter((w) => w.id !== lastId));
+      setSessionWallIds((prev) => prev.slice(0, -1));
+      if (lastWall) setDraftWallStart({ x: lastWall.x1, y: lastWall.y1 });
+    }
+  };
+
+  const handleQuickDoorState = async (wall: SceneWall, nextState: DoorState) => {
+    const res = await setDoorState(wall, nextState);
+    if (res.error || !res.data) {
+      Alert.alert('Erro na porta', res.error ?? 'Falha ao atualizar estado.');
+      return;
+    }
+    setWalls((prev) => prev.map((w) => (w.id === res.data!.id ? res.data! : w)));
+    setSelectedWall(res.data);
+  };
+
+  const handleSaveWallInspector = async (patch: {
+    wall_type: WallType;
+    door_state: DoorState;
+    blocks_vision: boolean;
+    blocks_light: boolean;
+    blocks_movement: boolean;
+  }) => {
+    if (!selectedWall) return;
+    const res = await updateSceneWall(selectedWall.id, patch, selectedWall.version);
+    if (res.error || !res.data) {
+      Alert.alert('Erro', res.error ?? 'Falha ao salvar segmento.');
+      return;
+    }
+    setWalls((prev) => prev.map((w) => (w.id === res.data!.id ? res.data! : w)));
+    setSelectedWall(res.data);
+    setEditingWallModal(false);
+  };
+
+  const handleDeleteWall = async () => {
+    if (!selectedWall) return;
+    const res = await deleteSceneWall(selectedWall.id);
+    if (!res.error) {
+      setWalls((prev) => prev.filter((w) => w.id !== selectedWall.id));
+      setSelectedWall(null);
+      setEditingWallModal(false);
+    }
+  };
+
+  const handlePlaceLightAt = async (x: number, y: number) => {
+    if (!activeScene || !isGm) return;
+    const res = await createSceneElement({
+      scene_id: activeScene.id,
+      campaign_id: campaign.id,
+      type: 'light',
+      layer: 'shared',
+      owner_id: currentUserId,
+      x,
+      y,
+      width: 28,
+      height: 28,
+      z_index: 25,
+      data_json: {
+        label: 'Tocha',
+        brightCells: 4,
+        dimCells: 8,
+        color: '#F5B54D',
+        intensity: 0.9,
+        enabled: true,
+        flicker: false,
+      },
+    });
+    if (res.data) {
+      setElements((prev) => [...prev, res.data!]);
+      setSelectedEl(res.data);
+      setEditingElModal(true);
+    }
+  };
+
+  const handleSaveElementInspector = async (patch: {
+    layer: SceneLayer;
+    asset_id?: string | null;
+    width: number;
+    height: number;
+    rotation: number;
+    data_json: Record<string, unknown>;
+  }) => {
+    if (!selectedEl) return;
+    const res = await updateSceneElement(selectedEl.id, patch, selectedEl.version);
+    if (res.error && !res.data) {
+      Alert.alert('Erro', res.error);
+      return;
+    }
+    if (res.data) {
+      setElements((prev) => prev.map((e) => (e.id === res.data!.id ? res.data! : e)));
+      setSelectedEl(res.data);
+    }
+    setEditingElModal(false);
+  };
+
   const handleMoveTokenCommit = async (el: SceneElement, x: number, y: number) => {
-    // Movimento otimista imediato local
     setElements((prev) => prev.map((item) => (item.id === el.id ? { ...item, x, y } : item)));
     const res = await moveSceneElement(el.id, el.version, x, y);
     if (res.data) {
@@ -331,8 +601,13 @@ export function BoardTab({
     if (!res.error) {
       setElements((prev) => prev.filter((e) => e.id !== selectedEl.id));
       setSelectedEl(null);
+      setEditingElModal(false);
     }
   };
+
+  const canEditSelectedEl =
+    Boolean(selectedEl) &&
+    (isGm || (selectedEl!.type === 'token' && selectedEl!.owner_id === currentUserId));
 
   const newSceneModal = (
     <Modal visible={showNewScene} transparent animationType="slide" onRequestClose={() => setShowNewScene(false)}>
@@ -364,7 +639,7 @@ export function BoardTab({
           title="Nenhuma cena criada"
           description={
             isGm
-              ? 'Crie a primeira cena para colocar o mapa, grade, tokens e névoa de guerra.'
+              ? 'Crie a primeira cena para colocar o mapa, grade, paredes, luzes e tokens.'
               : 'Aguarde o mestre preparar a cena da sessão.'
           }
           actionLabel={isGm ? 'Criar cena' : undefined}
@@ -377,6 +652,8 @@ export function BoardTab({
 
   const tools: { id: BoardTool; label: string; icon: React.ReactNode; gmOnly?: boolean }[] = [
     { id: 'select', label: 'Mover', icon: <Hand size={18} color={tool === 'select' ? colors.textOnAccent : colors.textPrimary} /> },
+    { id: 'wall', label: 'Paredes', icon: <BrickWall size={18} color={tool === 'wall' ? colors.textOnAccent : colors.textPrimary} />, gmOnly: true },
+    { id: 'light', label: 'Luz', icon: <Sun size={18} color={tool === 'light' ? colors.textOnAccent : colors.textPrimary} />, gmOnly: true },
     { id: 'ruler', label: 'Régua', icon: <Ruler size={18} color={tool === 'ruler' ? colors.textOnAccent : colors.textPrimary} /> },
     { id: 'draw', label: 'Traço', icon: <Pencil size={18} color={tool === 'draw' ? colors.textOnAccent : colors.textPrimary} /> },
     { id: 'text', label: 'Texto', icon: <TypeIcon size={18} color={tool === 'text' ? colors.textOnAccent : colors.textPrimary} /> },
@@ -385,6 +662,106 @@ export function BoardTab({
   ];
 
   const visibleTools = tools.filter((t) => !t.gmOnly || isGm);
+
+  const wallSubBar = isGm && tool === 'wall' ? (
+    <View style={styles.wallSubBar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
+        {WALL_TYPE_CHIPS.map((wt) => {
+          const active = wallTypeDraft === wt.id;
+          return (
+            <Pressable
+              key={wt.id}
+              onPress={() => setWallTypeDraft(wt.id)}
+              style={[
+                styles.subChip,
+                active && { borderColor: wt.color, backgroundColor: '#252A30' },
+              ]}
+            >
+              <View style={[styles.typeDot, { backgroundColor: wt.color }]} />
+              <Text style={[styles.subChipText, active && { color: colors.textPrimary }]}>{wt.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
+        <Pressable
+          onPress={() => setWallSnapEnabled((v) => !v)}
+          style={[styles.subChip, wallSnapEnabled && styles.subChipOn]}
+        >
+          <Grid size={14} color={wallSnapEnabled ? colors.accentSecondary : colors.textMuted} />
+          <Text style={styles.subChipText}>{wallSnapEnabled ? 'Encaixe ON' : 'Encaixe OFF'}</Text>
+        </Pressable>
+        {draftWallStart && sessionWallIds.length >= 2 ? (
+          <Pressable onPress={handleCloseRoom} style={[styles.subChip, styles.subChipAccent]}>
+            <Text style={[styles.subChipText, { color: colors.textOnAccent }]}>Fechar sala</Text>
+          </Pressable>
+        ) : null}
+        {draftWallStart ? (
+          <Pressable onPress={resetWallChain} style={styles.subChip}>
+            <Text style={styles.subChipText}>Nova linha</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={handleUndoWall}
+          disabled={sessionWallIds.length === 0 && !draftWallStart}
+          style={[styles.subChip, sessionWallIds.length === 0 && !draftWallStart && { opacity: 0.45 }]}
+        >
+          <Undo2 size={14} color={colors.textPrimary} />
+          <Text style={styles.subChipText}>Desfazer</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
+  ) : null;
+
+  const metaActions = (
+    <>
+      <Pressable onPress={() => setShowAddToken(true)} style={styles.smallActionBtn}>
+        <Plus size={15} color={colors.accentPrimary} />
+        <Text style={styles.smallActionText}>Token</Text>
+      </Pressable>
+      {isGm ? (
+        <>
+          <Pressable
+            onPress={() => setLayer((l) => (l === 'shared' ? 'gm' : 'shared'))}
+            style={[styles.smallActionBtn, layer === 'gm' && styles.smallActionGm]}
+          >
+            {layer === 'gm' ? (
+              <EyeOff size={15} color={colors.gmBadgeText} />
+            ) : (
+              <Eye size={15} color={colors.playerBadgeText} />
+            )}
+            <Text style={[styles.smallActionText, layer === 'gm' && { color: colors.gmBadgeText }]}>
+              {layer === 'gm' ? 'Camada GM' : 'Camada Geral'}
+            </Text>
+          </Pressable>
+          <Pressable onPress={handleToggleGrid} style={styles.smallActionBtn}>
+            <Grid size={15} color={activeScene.grid_enabled ? colors.accentSecondary : colors.textMuted} />
+            <Text style={styles.smallActionText}>Grade</Text>
+          </Pressable>
+          <Pressable onPress={() => setShowSceneSettings(true)} style={styles.smallActionBtn}>
+            <Settings2 size={15} color={colors.textPrimary} />
+            <Text style={styles.smallActionText}>Cena</Text>
+          </Pressable>
+          <Pressable onPress={handleUploadMap} disabled={uploadingMap} style={styles.smallActionBtn}>
+            <ImagePlus size={15} color={colors.textPrimary} />
+            <Text style={styles.smallActionText}>{uploadingMap ? 'Subindo...' : 'Mapa'}</Text>
+          </Pressable>
+        </>
+      ) : null}
+      {canEditSelectedEl && (selectedEl?.type === 'token' || selectedEl?.type === 'light') ? (
+        <Pressable onPress={() => setEditingElModal(true)} style={styles.smallActionBtn}>
+          <SlidersHorizontal size={15} color={colors.accentPrimary} />
+          <Text style={styles.smallActionText}>Editar</Text>
+        </Pressable>
+      ) : null}
+      {selectedEl && (isGm || selectedEl.owner_id === currentUserId) ? (
+        <Pressable onPress={handleDeleteSelected} style={styles.deleteBtn}>
+          <Trash2 size={15} color={colors.dangerText} />
+          <Text style={[styles.smallActionText, { color: colors.dangerText }]}>Apagar</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
 
   const controlsPanel = (
     <View style={isTablet ? styles.sidePanel : styles.bottomPanel}>
@@ -438,7 +815,7 @@ export function BoardTab({
                 return (
                   <Pressable
                     key={item.id}
-                    onPress={() => setTool(item.id)}
+                    onPress={() => handleSelectTool(item.id)}
                     style={[styles.toolBtn, active && styles.toolBtnActive]}
                   >
                     {item.icon}
@@ -449,46 +826,8 @@ export function BoardTab({
                 );
               })}
             </View>
-
-            <View style={styles.metaActionsRow}>
-              <Pressable onPress={() => setShowAddToken(true)} style={styles.smallActionBtn}>
-                <Plus size={15} color={colors.accentPrimary} />
-                <Text style={styles.smallActionText}>Token</Text>
-              </Pressable>
-
-              {isGm ? (
-                <>
-                  <Pressable
-                    onPress={() => setLayer((l) => (l === 'shared' ? 'gm' : 'shared'))}
-                    style={[styles.smallActionBtn, layer === 'gm' && styles.smallActionGm]}
-                  >
-                    {layer === 'gm' ? (
-                      <EyeOff size={15} color={colors.gmBadgeText} />
-                    ) : (
-                      <Eye size={15} color={colors.playerBadgeText} />
-                    )}
-                    <Text style={[styles.smallActionText, layer === 'gm' && { color: colors.gmBadgeText }]}>
-                      {layer === 'gm' ? 'Camada GM' : 'Camada Geral'}
-                    </Text>
-                  </Pressable>
-                  <Pressable onPress={handleToggleGrid} style={styles.smallActionBtn}>
-                    <Grid size={15} color={activeScene.grid_enabled ? colors.accentSecondary : colors.textMuted} />
-                    <Text style={styles.smallActionText}>Grade</Text>
-                  </Pressable>
-                  <Pressable onPress={handleUploadMap} disabled={uploadingMap} style={styles.smallActionBtn}>
-                    <ImagePlus size={15} color={colors.textPrimary} />
-                    <Text style={styles.smallActionText}>{uploadingMap ? 'Subindo...' : 'Mapa'}</Text>
-                  </Pressable>
-                </>
-              ) : null}
-
-              {selectedEl && (isGm || selectedEl.owner_id === currentUserId) ? (
-                <Pressable onPress={handleDeleteSelected} style={styles.deleteBtn}>
-                  <Trash2 size={15} color={colors.dangerText} />
-                  <Text style={[styles.smallActionText, { color: colors.dangerText }]}>Apagar</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            {wallSubBar}
+            <View style={styles.metaActionsRow}>{metaActions}</View>
           </>
         ) : (
           <View style={{ gap: spacing.xs }}>
@@ -498,7 +837,7 @@ export function BoardTab({
                 return (
                   <Pressable
                     key={item.id}
-                    onPress={() => setTool(item.id)}
+                    onPress={() => handleSelectTool(item.id)}
                     style={[styles.toolBtn, active && styles.toolBtnActive]}
                   >
                     {item.icon}
@@ -509,48 +848,101 @@ export function BoardTab({
                 );
               })}
             </ScrollView>
+            {wallSubBar}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
-              <Pressable onPress={() => setShowAddToken(true)} style={styles.smallActionBtn}>
-                <Plus size={15} color={colors.accentPrimary} />
-                <Text style={styles.smallActionText}>Token</Text>
-              </Pressable>
-              {isGm ? (
-                <>
-                  <Pressable
-                    onPress={() => setLayer((l) => (l === 'shared' ? 'gm' : 'shared'))}
-                    style={[styles.smallActionBtn, layer === 'gm' && styles.smallActionGm]}
-                  >
-                    {layer === 'gm' ? (
-                      <EyeOff size={15} color={colors.gmBadgeText} />
-                    ) : (
-                      <Eye size={15} color={colors.playerBadgeText} />
-                    )}
-                    <Text style={[styles.smallActionText, layer === 'gm' && { color: colors.gmBadgeText }]}>
-                      {layer === 'gm' ? 'Camada GM' : 'Camada Geral'}
-                    </Text>
-                  </Pressable>
-                  <Pressable onPress={handleToggleGrid} style={styles.smallActionBtn}>
-                    <Grid size={15} color={activeScene.grid_enabled ? colors.accentSecondary : colors.textMuted} />
-                    <Text style={styles.smallActionText}>Grade</Text>
-                  </Pressable>
-                  <Pressable onPress={handleUploadMap} disabled={uploadingMap} style={styles.smallActionBtn}>
-                    <ImagePlus size={15} color={colors.textPrimary} />
-                    <Text style={styles.smallActionText}>{uploadingMap ? 'Subindo...' : 'Mapa'}</Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {selectedEl && (isGm || selectedEl.owner_id === currentUserId) ? (
-                <Pressable onPress={handleDeleteSelected} style={styles.deleteBtn}>
-                  <Trash2 size={15} color={colors.dangerText} />
-                  <Text style={[styles.smallActionText, { color: colors.dangerText }]}>Apagar</Text>
-                </Pressable>
-              ) : null}
+              {metaActions}
             </ScrollView>
           </View>
         )
       ) : null}
     </View>
   );
+
+  // Barra rápida flutuante quando o GM toca em uma porta durante o jogo
+  const selectedDoorBar =
+    isGm && selectedWall && !editingWallModal ? (
+      <View style={styles.doorQuickBar}>
+        <Text style={styles.doorQuickTitle}>
+          {selectedWall.wall_type === 'secret_door'
+            ? 'Porta secreta'
+            : selectedWall.wall_type === 'door'
+              ? 'Porta'
+              : selectedWall.wall_type === 'window'
+                ? 'Janela'
+                : selectedWall.wall_type === 'terrain'
+                  ? 'Terreno'
+                  : 'Parede'}
+        </Text>
+        {selectedWall.wall_type === 'door' || selectedWall.wall_type === 'secret_door' ? (
+          <>
+            <Pressable
+              onPress={() =>
+                handleQuickDoorState(
+                  selectedWall,
+                  selectedWall.door_state === 'open' ? 'closed' : 'open'
+                )
+              }
+              style={[styles.quickBtn, selectedWall.door_state === 'open' && styles.quickBtnOpen]}
+            >
+              {selectedWall.door_state === 'open' ? (
+                <DoorClosed size={18} color={colors.textPrimary} />
+              ) : (
+                <DoorOpen size={18} color={colors.textOnAccent} />
+              )}
+              <Text
+                style={[
+                  styles.quickBtnText,
+                  selectedWall.door_state !== 'open' && { color: colors.textOnAccent },
+                ]}
+              >
+                {selectedWall.door_state === 'open' ? 'Fechar' : 'Abrir'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                handleQuickDoorState(
+                  selectedWall,
+                  selectedWall.door_state === 'locked' ? 'closed' : 'locked'
+                )
+              }
+              style={styles.quickBtn}
+            >
+              {selectedWall.door_state === 'locked' ? (
+                <Unlock size={18} color={colors.accentSecondary} />
+              ) : (
+                <Lock size={18} color={colors.textPrimary} />
+              )}
+              <Text style={styles.quickBtnText}>
+                {selectedWall.door_state === 'locked' ? 'Destrancar' : 'Trancar'}
+              </Text>
+            </Pressable>
+            {selectedWall.wall_type === 'secret_door' ? (
+              <Pressable
+                onPress={() =>
+                  handleQuickDoorState(
+                    selectedWall,
+                    selectedWall.door_state === 'secret' ? 'closed' : 'secret'
+                  )
+                }
+                style={styles.quickBtn}
+              >
+                <Eye size={18} color="#B892E6" />
+                <Text style={styles.quickBtnText}>
+                  {selectedWall.door_state === 'secret' ? 'Revelar' : 'Esconder'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : null}
+        <Pressable onPress={() => setEditingWallModal(true)} style={styles.quickBtn}>
+          <SlidersHorizontal size={18} color={colors.accentPrimary} />
+          <Text style={styles.quickBtnText}>Editar</Text>
+        </Pressable>
+        <Pressable onPress={() => setSelectedWall(null)} style={styles.quickCloseBtn}>
+          <X size={18} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+    ) : null;
 
   return (
     <View style={[styles.root, isTablet && styles.rootTablet]}>
@@ -560,6 +952,7 @@ export function BoardTab({
         <TabletopCanvas
           scene={activeScene}
           elements={elements}
+          walls={walls}
           mapUrl={mapUrl}
           tokenUrls={tokenUrls}
           tool={tool}
@@ -567,6 +960,12 @@ export function BoardTab({
           isGm={isGm}
           currentUserId={currentUserId}
           ownedCharacterIds={ownedCharacterIds}
+          wallSnapEnabled={wallSnapEnabled}
+          draftWallStart={draftWallStart}
+          onWallTapPoint={handleWallTapPoint}
+          onSelectWall={setSelectedWall}
+          selectedWallId={selectedWall?.id}
+          onPlaceLightAt={handlePlaceLightAt}
           onMoveTokenCommit={handleMoveTokenCommit}
           onCreateStroke={handleCreateStroke}
           onCreateFogRect={handleCreateFogRect}
@@ -580,15 +979,53 @@ export function BoardTab({
 
         <View style={styles.statusPill}>
           <Badge
-            label={`${elements.length} itens${isGm ? ' · Visão GM' : ''}`}
+            label={
+              tool === 'wall'
+                ? draftWallStart
+                  ? 'Toque no próximo ponto'
+                  : 'Toque para iniciar parede'
+                : tool === 'light'
+                  ? 'Toque para posicionar luz'
+                  : `${elements.length} itens · ${walls.length} paredes${isGm ? ' · GM' : ''}`
+            }
             tone={isGm ? 'gm' : 'neutral'}
           />
         </View>
+
+        {selectedDoorBar}
       </View>
 
       {!isTablet ? controlsPanel : null}
 
       {newSceneModal}
+
+      <WallInspectorModal
+        wall={selectedWall}
+        visible={editingWallModal}
+        onClose={() => setEditingWallModal(false)}
+        onSave={handleSaveWallInspector}
+        onDelete={handleDeleteWall}
+      />
+
+      <SceneSettingsModal
+        scene={activeScene}
+        visible={showSceneSettings}
+        onClose={() => setShowSceneSettings(false)}
+        onSave={handleSaveSceneSettings}
+        onClearExploredFog={handleClearExploredFog}
+      />
+
+      <TokenLightInspectorModal
+        element={selectedEl}
+        visible={editingElModal}
+        isGm={isGm}
+        gridSize={Number(activeScene.grid_size) || 64}
+        campaignId={campaign.id}
+        currentUserId={currentUserId}
+        onClose={() => setEditingElModal(false)}
+        onSave={handleSaveElementInspector}
+        onDelete={handleDeleteSelected}
+      />
 
       {/* Modal: Adicionar Token */}
       <Modal visible={showAddToken} transparent animationType="slide" onRequestClose={() => setShowAddToken(false)}>
@@ -669,8 +1106,56 @@ const styles = StyleSheet.create({
     top: spacing.sm,
     left: spacing.sm,
   },
+  doorQuickBar: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    left: spacing.sm,
+    right: spacing.sm,
+    backgroundColor: colors.bgSurface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+    padding: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  doorQuickTitle: {
+    ...type.caption,
+    fontWeight: '700',
+    color: colors.accentPrimary,
+    paddingHorizontal: spacing.xs,
+  },
+  quickBtn: {
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgElevated,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  quickBtnOpen: {
+    borderColor: colors.accentSecondary,
+  },
+  quickBtnText: {
+    ...type.caption,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  quickCloseBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 'auto',
+  },
   sidePanel: {
-    width: 248,
+    width: 260,
     backgroundColor: colors.bgSurface,
     borderRightWidth: 1,
     borderRightColor: colors.borderSubtle,
@@ -684,6 +1169,41 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.sm,
   },
+  wallSubBar: {
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  subChip: {
+    minHeight: 38,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgBase,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  subChipOn: {
+    borderColor: colors.accentSecondary,
+  },
+  subChipAccent: {
+    backgroundColor: colors.accentPrimary,
+    borderColor: colors.accentPrimary,
+  },
+  subChipText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  typeDot: {
+    width: 9,
+    height: 9,
+    borderRadius: radius.pill,
+  },
   sceneRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -691,7 +1211,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   sceneChip: {
-    minHeight: 34,
+    minHeight: 36,
     paddingHorizontal: spacing.md,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -713,8 +1233,8 @@ const styles = StyleSheet.create({
     color: colors.accentPrimary,
   },
   collapseBtn: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -734,7 +1254,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -762,7 +1282,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    minHeight: 36,
+    minHeight: 40,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -777,7 +1297,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    minHeight: 36,
+    minHeight: 40,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -813,8 +1333,8 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   closeBtn: {
-    width: 48,
-    height: 48,
+    width: touchTarget.minHeight,
+    height: touchTarget.minHeight,
     alignItems: 'center',
     justifyContent: 'center',
   },
