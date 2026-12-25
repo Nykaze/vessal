@@ -2,7 +2,7 @@ export type Role = 'gm' | 'player';
 export type CharacterType = 'pc' | 'npc' | 'monster';
 export type CharacterVisibility = 'gm_only' | 'owner' | 'campaign';
 export type NoteScope = 'campaign' | 'gm' | 'personal';
-export type AssetKind = 'avatar' | 'character' | 'map' | 'token';
+export type AssetKind = 'avatar' | 'character' | 'map' | 'token' | 'item';
 export type SceneElementType = 'token' | 'light' | 'fog_add' | 'fog_cut' | 'stroke' | 'text';
 export type SceneLayer = 'shared' | 'gm';
 export type GridType = 'square' | 'hex_pointy' | 'hex_flat';
@@ -26,7 +26,44 @@ export type FieldType =
   | 'list'
   | 'checkbox'
   | 'select'
-  | 'computed';
+  | 'computed'
+  | 'skill_table'
+  | 'record_list';
+
+export interface SkillTrainingOption {
+  label: string;
+  value: number;
+}
+
+export interface SkillDefinition {
+  id: string;
+  label: string;
+  attribute: string;
+  trainedOnly?: boolean;
+  loadPenalty?: boolean;
+}
+
+export interface SkillEntryValue {
+  training: number;
+  other: number;
+}
+
+export interface RecordColumn {
+  id: string;
+  label: string;
+  type: 'text' | 'number' | 'select' | 'multiline' | 'roll';
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface SystemInventoryConfig {
+  weightLabel: string;
+  capacityFieldId?: string;
+  overloadLabel?: string;
+  categories?: string[];
+  categoryLimitFields?: { category: string; limitFieldId: string }[];
+  extraFields?: SystemField[];
+}
 
 export interface SystemField {
   id: string;
@@ -37,14 +74,21 @@ export interface SystemField {
   formula?: string;
   maxFormula?: string;
   rollExpression?: string;
+  rollTemplate?: string;
   unit?: string;
   helpText?: string;
   readonly?: boolean;
+  multiline?: boolean;
+  skills?: SkillDefinition[];
+  trainingOptions?: SkillTrainingOption[];
+  columns?: RecordColumn[];
 }
 
 export interface SystemSection {
   id: string;
   title: string;
+  appliesTo?: CharacterType[];
+  layout?: 'default' | 'grid' | 'chips';
   fields: SystemField[];
 }
 
@@ -52,11 +96,43 @@ export interface RollPreset {
   id: string;
   label: string;
   expression: string;
+  appliesTo?: CharacterType[];
 }
 
 export interface SystemSchema {
   sections: SystemSection[];
   rollPresets: RollPreset[];
+  inventoryConfig?: SystemInventoryConfig;
+}
+
+export interface ItemTransferEntry {
+  from_character_id: string | null;
+  to_character_id: string | null;
+  transferred_by: string;
+  transferred_by_name: string;
+  at: string;
+}
+
+export interface CampaignItem {
+  id: string;
+  campaign_id: string;
+  created_by: string;
+  owner_character_id: string | null;
+  name: string;
+  category: string;
+  quantity: number;
+  weight: number;
+  description: string;
+  image_asset_id: string | null;
+  visibility: CharacterVisibility;
+  extra_json: Record<string, unknown>;
+  last_transferred_by: string | null;
+  last_transferred_by_name: string | null;
+  last_transferred_at: string | null;
+  transfer_log_json: ItemTransferEntry[];
+  version: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface RpgSystem {

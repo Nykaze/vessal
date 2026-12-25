@@ -102,8 +102,8 @@ export function CharactersTab({
   const handleCreate = async () => {
     setCreating(true);
     setModalError(null);
-    const defaultValues = system ? buildDefaultValues(system.schema_json) : {};
     const typeToUse: CharacterType = isGm ? newType : 'pc';
+    const defaultValues = system ? buildDefaultValues(system.schema_json, typeToUse) : {};
     const visToUse: CharacterVisibility = isGm
       ? newVisibility
       : newVisibility === 'campaign'

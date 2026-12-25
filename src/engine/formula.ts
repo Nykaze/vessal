@@ -309,13 +309,23 @@ export function isBarValue(value: unknown): value is BarValue {
   );
 }
 
+export function isSectionApplicable(
+  section: SystemSchema['sections'][number],
+  characterType?: string
+): boolean {
+  if (!characterType || !section.appliesTo || section.appliesTo.length === 0) return true;
+  return section.appliesTo.includes(characterType as 'pc' | 'npc' | 'monster');
+}
+
 export function buildNumericScope(
   schema: SystemSchema,
-  values: Record<string, unknown>
+  values: Record<string, unknown>,
+  characterType?: string
 ): FormulaScope {
   const scope: FormulaScope = {};
 
   for (const section of schema.sections) {
+    if (!isSectionApplicable(section, characterType)) continue;
     for (const field of section.fields) {
       const raw = values[field.id] ?? field.defaultValue;
       if (field.type === 'number') {
@@ -330,6 +340,16 @@ export function buildNumericScope(
         scope[field.id] = bar.current;
         scope[`${field.id}.current`] = bar.current;
         scope[`${field.id}.max`] = bar.max;
+      } else if (field.type === 'skill_table' && field.skills) {
+        const map =
+          typeof raw === 'object' && raw !== null
+            ? (raw as Record<string, { training?: number; other?: number }>)
+            : {};
+        for (const sk of field.skills) {
+          const entry = map[sk.id];
+          const total = (Number(entry?.training) || 0) + (Number(entry?.other) || 0);
+          scope[sk.id] = total;
+        }
       }
     }
   }
@@ -342,14 +362,15 @@ export function buildNumericScope(
  */
 export function evaluateSystemValues(
   schema: SystemSchema,
-  values: Record<string, unknown>
+  values: Record<string, unknown>,
+  characterType?: string
 ): {
   scope: FormulaScope;
   computed: Record<string, number>;
   barMax: Record<string, number>;
   errors: Record<string, string>;
 } {
-  const scope = buildNumericScope(schema, values);
+  const scope = buildNumericScope(schema, values, characterType);
   const computed: Record<string, number> = {};
   const barMax: Record<string, number> = {};
   const errors: Record<string, string> = {};
@@ -358,6 +379,7 @@ export function evaluateSystemValues(
   const barMaxFields: SystemField[] = [];
 
   for (const section of schema.sections) {
+    if (!isSectionApplicable(section, characterType)) continue;
     for (const field of section.fields) {
       if (field.type === 'computed' && field.formula) {
         computedFields.push(field);
@@ -417,9 +439,13 @@ export function evaluateSystemValues(
   return { scope, computed, barMax, errors };
 }
 
-export function buildDefaultValues(schema: SystemSchema): Record<string, unknown> {
+export function buildDefaultValues(
+  schema: SystemSchema,
+  characterType?: string
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const section of schema.sections) {
+    if (!isSectionApplicable(section, characterType)) continue;
     for (const field of section.fields) {
       if (field.type === 'computed') continue;
       if (field.defaultValue !== undefined) {
@@ -430,12 +456,18 @@ export function buildDefaultValues(schema: SystemSchema): Record<string, unknown
         out[field.id] = '';
       } else if (field.type === 'checkbox') {
         out[field.id] = false;
-      } else if (field.type === 'list') {
+      } else if (field.type === 'list' || field.type === 'record_list') {
         out[field.id] = [];
       } else if (field.type === 'select') {
         out[field.id] = field.options?.[0] ?? '';
       } else if (field.type === 'bar') {
         out[field.id] = { current: 10, max: 10 };
+      } else if (field.type === 'skill_table') {
+        const table: Record<string, { training: number; other: number }> = {};
+        for (const sk of field.skills ?? []) {
+          table[sk.id] = { training: 0, other: 0 };
+        }
+        out[field.id] = table;
       }
     }
   }

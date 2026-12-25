@@ -50,6 +50,9 @@
 - A névoa de guerra desenhada no app/telão protege **a tela**, mas **não** impede um jogador técnico de inspecionar o tráfego de rede e baixar a URL assinada da imagem inteira do mapa enquanto ela for entregue inteira.
 - **Caminho de correção (próxima evolução):** pré-fatiar o mapa em tiles `256×256` no upload (ou via função no home lab), registrar cada tile no banco com coordenadas `(tx, ty)`, e emitir URLs assinadas / servir tiles **somente** para células que intersectam polígonos de `scene_fog_explored` ou visão atual dos tokens do jogador.
 
+## Ordem Paranormal + Aba de Itens Genérica (em andamento)
+- [x] **Bloco 1 — Modelo Ordem Paranormal + motor genérico:** extensões genéricas em `src/types/domain.ts`, `src/engine/dice.ts` (`dpool(expr, faces)` e `{expr}dY`), `src/engine/formula.ts` (`appliesTo`, `skill_table` no escopo de fórmulas e `record_list`), `CharacterSheet.tsx` (barra com `max` editável, `multiline`, layouts `grid` e `chips`, tabela de perícias com busca/treinamento/rolagem e cartões editáveis com colunas roláveis). Modelo **Ordem Paranormal** adicionado 100% em `src/data/sampleSystems.json` (zero texto de livro, 28 perícias, 16 condições, defesa/PE por rodada/DT/carga calculados, ficha simplificada para Criatura/NPC). Validado em `scripts/test-ordem-engine.mjs` e `tsc --noEmit` (0 erros).
+
 ## Nota de rede (Local Network Access no Chromium)
 - Se o PC do Telão estiver conectado à mesma tailnet Tailscale (`MagicDNS`), `taverna-do-mestre.rove-draco.ts.net` resolve para `100.74.216.1` (faixa CGNAT), e navegadores Chromium recentes pedem permissão de *Local Network Access* ao acessar de `https://nykaze.github.io`. Em qualquer rede externa comum (fora da tailnet), o domínio resolve para o IP público do Funnel (`209.177.145.97` / `209.177.145.192`) e funciona direto sem prompt.
 

@@ -23,9 +23,10 @@ import {
   Character,
   CharacterVisibility,
   RpgSystem,
+  SkillEntryValue,
   SystemField,
 } from '../../types/domain';
-import { evaluateSystemValues, isBarValue } from '../../engine/formula';
+import { evaluateSystemValues, isBarValue, isSectionApplicable } from '../../engine/formula';
 import { rollDiceExpression, DiceRollResult } from '../../engine/dice';
 import {
   deleteCharacter,
@@ -54,6 +55,7 @@ export function CharacterSheet({
   onDeleted,
   onRolled,
   avatarSlot,
+  inventorySlot,
 }: {
   character: Character;
   system: RpgSystem | null;
@@ -64,6 +66,7 @@ export function CharacterSheet({
   onDeleted: (id: string) => void;
   onRolled?: (result: DiceRollResult) => void;
   avatarSlot?: React.ReactNode;
+  inventorySlot?: (evaluatedScope: Record<string, number>) => React.ReactNode;
 }) {
   const { isTablet } = useBreakpoint();
 
@@ -79,6 +82,7 @@ export function CharacterSheet({
   const [error, setError] = useState<string | null>(null);
   const [lastRoll, setLastRoll] = useState<DiceRollResult | null>(null);
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({});
+  const [skillQueries, setSkillQueries] = useState<Record<string, string>>({});
 
   const canEdit = isGm || (character.owner_id === currentUserId && character.type === 'pc');
 
@@ -107,8 +111,8 @@ export function CharacterSheet({
 
   const evaluated = useMemo(() => {
     if (!system) return { scope: {}, computed: {}, barMax: {}, errors: {} };
-    return evaluateSystemValues(system.schema_json, values);
-  }, [system, values]);
+    return evaluateSystemValues(system.schema_json, values, character.type);
+  }, [system, values, character.type]);
 
   const setFieldValue = (fieldId: string, val: unknown) => {
     setValues((prev) => ({ ...prev, [fieldId]: val }));
@@ -292,6 +296,22 @@ export function CharacterSheet({
               }}
               style={styles.stepperValue}
             />
+            {!field.maxFormula ? (
+              <TextInput
+                editable={canEdit}
+                keyboardType="numeric"
+                value={String(bar.max)}
+                onChangeText={(t) => {
+                  const parsed = Number.parseInt(t, 10);
+                  setFieldValue(field.id, {
+                    current: bar.current,
+                    max: Number.isFinite(parsed) ? Math.max(0, parsed) : 0,
+                  });
+                }}
+                accessibilityLabel={`Máximo de ${field.label}`}
+                style={[styles.stepperValue, styles.maxInput]}
+              />
+            ) : null}
             <Pressable
               disabled={!canEdit}
               onPress={() =>
@@ -303,6 +323,9 @@ export function CharacterSheet({
               <Plus size={18} color={colors.textPrimary} />
             </Pressable>
           </View>
+          {!field.maxFormula ? (
+            <Text style={styles.monoTiny}>Atual / Máximo editáveis</Text>
+          ) : null}
         </View>
       );
     }
@@ -432,12 +455,248 @@ export function CharacterSheet({
       );
     }
 
+    if (field.type === 'skill_table') {
+      const skills = field.skills ?? [];
+      const trainingOpts = field.trainingOptions ?? [
+        { label: '—', value: 0 },
+        { label: '+5', value: 5 },
+      ];
+      const map =
+        typeof raw === 'object' && raw !== null
+          ? (raw as Record<string, SkillEntryValue>)
+          : {};
+      const query = (skillQueries[field.id] ?? '').trim().toLowerCase();
+      const filteredSkills = query
+        ? skills.filter((sk) => sk.label.toLowerCase().includes(query))
+        : skills;
+      const rollTpl = field.rollTemplate ?? 'dpool({attr}, 20) + bonus';
+
+      return (
+        <View key={field.id} style={styles.skillTableWrap}>
+          <Input
+            placeholder="Buscar perícia..."
+            value={skillQueries[field.id] ?? ''}
+            onChangeText={(t) => setSkillQueries((prev) => ({ ...prev, [field.id]: t }))}
+          />
+          {filteredSkills.map((sk) => {
+            const entry = map[sk.id] ?? { training: 0, other: 0 };
+            const training = Number(entry.training) || 0;
+            const other = Number(entry.other) || 0;
+            const totalBonus = training + other;
+            const attrShort = sk.attribute.slice(0, 3).toUpperCase();
+            const expr = rollTpl
+              .replace(/\{attr\}/g, sk.attribute)
+              .replace(/\bbonus\b/g, String(totalBonus));
+
+            const updateEntry = (patch: Partial<SkillEntryValue>) => {
+              setFieldValue(field.id, {
+                ...map,
+                [sk.id]: { training, other, ...patch },
+              });
+            };
+
+            return (
+              <View key={sk.id} style={styles.skillRow}>
+                <View style={styles.skillTopRow}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={styles.skillName}>{sk.label}</Text>
+                    <View style={styles.skillTags}>
+                      <Badge label={attrShort} tone="neutral" />
+                      {sk.trainedOnly ? <Badge label="Treinada" tone="accent" /> : null}
+                      {sk.loadPenalty ? <Badge label="Carga" tone="gm" /> : null}
+                    </View>
+                  </View>
+                  <Text style={styles.skillBonus}>
+                    {totalBonus >= 0 ? `+${totalBonus}` : String(totalBonus)}
+                  </Text>
+                  <Pressable
+                    onPress={() => handleRoll(expr)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rolar ${sk.label}`}
+                    style={styles.skillRollBtn}
+                  >
+                    <Dices size={16} color={colors.textOnAccent} />
+                    <Text style={styles.skillRollText}>Rolar</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.skillControlsRow}>
+                  <View style={styles.trainingGroup}>
+                    {trainingOpts.map((opt) => {
+                      const active = training === opt.value;
+                      return (
+                        <Pressable
+                          key={opt.value}
+                          disabled={!canEdit}
+                          onPress={() => updateEntry({ training: opt.value })}
+                          style={[styles.trainingChip, active && styles.trainingChipActive]}
+                        >
+                          <Text style={[styles.trainingText, active && styles.trainingTextActive]}>
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    editable={canEdit}
+                    keyboardType="numeric"
+                    value={String(other)}
+                    onChangeText={(t) => {
+                      const parsed = Number.parseInt(t, 10);
+                      updateEntry({ other: Number.isFinite(parsed) ? parsed : 0 });
+                    }}
+                    accessibilityLabel={`Outros bônus de ${sk.label}`}
+                    placeholder="0"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.skillOtherInput}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      );
+    }
+
+    if (field.type === 'record_list') {
+      const records = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+      const columns = field.columns ?? [];
+
+      const updateRecord = (idx: number, colId: string, val: unknown) => {
+        const next = records.map((rec, i) => (i === idx ? { ...rec, [colId]: val } : rec));
+        setFieldValue(field.id, next);
+      };
+
+      const addRecord = () => {
+        const blank: Record<string, unknown> = {};
+        for (const col of columns) {
+          blank[col.id] = col.type === 'select' ? col.options?.[0] ?? '' : col.type === 'number' ? 0 : '';
+        }
+        setFieldValue(field.id, [...records, blank]);
+      };
+
+      return (
+        <View key={field.id} style={styles.recordListWrap}>
+          {records.length === 0 ? (
+            <Text style={styles.caption}>Nenhum registro adicionado.</Text>
+          ) : (
+            records.map((rec, idx) => (
+              <View key={`${field.id}-rec-${idx}`} style={styles.recordCard}>
+                <View style={styles.recordHeader}>
+                  <Text style={styles.recordTitle}>
+                    {String(rec[columns[0]?.id ?? 'nome'] ?? '').trim() || `Registro ${idx + 1}`}
+                  </Text>
+                  {canEdit ? (
+                    <Pressable
+                      onPress={() =>
+                        setFieldValue(
+                          field.id,
+                          records.filter((_, i) => i !== idx)
+                        )
+                      }
+                      style={styles.smallRemoveBtn}
+                      accessibilityLabel="Remover registro"
+                    >
+                      <Trash2 size={16} color={colors.dangerText} />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {columns.map((col) => {
+                  const val = rec[col.id];
+                  if (col.type === 'select') {
+                    const selected = String(val ?? col.options?.[0] ?? '');
+                    return (
+                      <View key={col.id} style={{ gap: 4 }}>
+                        <Text style={styles.subLabel}>{col.label}</Text>
+                        <View style={styles.optionRow}>
+                          {(col.options ?? []).map((opt) => {
+                            const active = selected === opt;
+                            return (
+                              <Pressable
+                                key={opt}
+                                disabled={!canEdit}
+                                onPress={() => updateRecord(idx, col.id, opt)}
+                                style={[styles.optionChip, active && styles.optionChipActive]}
+                              >
+                                <Text style={[styles.optionText, active && styles.optionTextActive]}>
+                                  {opt}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  }
+                  if (col.type === 'roll') {
+                    const expr = String(val ?? '').trim();
+                    return (
+                      <View key={col.id} style={styles.recordRollRow}>
+                        <View style={{ flex: 1 }}>
+                          <Input
+                            label={col.label}
+                            editable={canEdit}
+                            value={String(val ?? '')}
+                            placeholder={col.placeholder}
+                            autoCapitalize="none"
+                            onChangeText={(t) => updateRecord(idx, col.id, t)}
+                          />
+                        </View>
+                        {expr ? (
+                          <Pressable
+                            onPress={() => handleRoll(expr)}
+                            style={styles.recordRollBtn}
+                            accessibilityLabel={`Rolar ${col.label}`}
+                          >
+                            <Dices size={16} color={colors.textOnAccent} />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    );
+                  }
+                  return (
+                    <Input
+                      key={col.id}
+                      label={col.label}
+                      editable={canEdit}
+                      multiline={col.type === 'multiline'}
+                      keyboardType={col.type === 'number' ? 'numeric' : 'default'}
+                      value={String(val ?? '')}
+                      placeholder={col.placeholder}
+                      onChangeText={(t) =>
+                        updateRecord(
+                          idx,
+                          col.id,
+                          col.type === 'number' ? Number.parseFloat(t) || 0 : t
+                        )
+                      }
+                    />
+                  );
+                })}
+              </View>
+            ))
+          )}
+          {canEdit ? (
+            <Button
+              label={`Adicionar em ${field.label}`}
+              variant="secondary"
+              onPress={addRecord}
+              icon={<Plus size={iconSize.sm} color={colors.textPrimary} />}
+            />
+          ) : null}
+        </View>
+      );
+    }
+
     // text
     return (
       <View key={field.id} style={styles.fieldCard}>
         <Input
           label={field.label}
           editable={canEdit}
+          multiline={field.multiline}
           value={String(raw ?? '')}
           onChangeText={(t) => setFieldValue(field.id, t)}
         />
@@ -583,23 +842,29 @@ export function CharacterSheet({
           ) : null}
         </Card>
 
-        {system && system.schema_json.rollPresets.length > 0 ? (
-          <Card style={styles.cardGap}>
-            <Text style={styles.sectionTitle}>Rolagens rápidas</Text>
-            <View style={styles.optionRow}>
-              {system.schema_json.rollPresets.map((preset) => (
-                <Pressable
-                  key={preset.id}
-                  onPress={() => handleRoll(preset.expression)}
-                  style={styles.presetBtn}
-                >
-                  <Dices size={15} color={colors.accentPrimary} />
-                  <Text style={styles.presetLabel}>{preset.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </Card>
-        ) : null}
+        {system && system.schema_json.rollPresets.length > 0 ? (() => {
+          const presets = system.schema_json.rollPresets.filter(
+            (p) => !p.appliesTo || p.appliesTo.length === 0 || p.appliesTo.includes(character.type)
+          );
+          if (presets.length === 0) return null;
+          return (
+            <Card style={styles.cardGap}>
+              <Text style={styles.sectionTitle}>Rolagens rápidas</Text>
+              <View style={styles.optionRow}>
+                {presets.map((preset) => (
+                  <Pressable
+                    key={preset.id}
+                    onPress={() => handleRoll(preset.expression)}
+                    style={styles.presetBtn}
+                  >
+                    <Dices size={15} color={colors.accentPrimary} />
+                    <Text style={styles.presetLabel}>{preset.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          );
+        })() : null}
 
         {!system ? (
           <Card>
@@ -609,19 +874,71 @@ export function CharacterSheet({
           </Card>
         ) : (
           <View style={isTablet ? styles.sectionsGridTablet : styles.sectionsList}>
-            {system.schema_json.sections.map((section) => (
-              <Card
-                key={section.id}
-                style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
-              >
-                <Text style={styles.sectionTitle}>{section.title}</Text>
-                <View style={styles.fieldsWrap}>
-                  {section.fields.map(renderField)}
-                </View>
-              </Card>
-            ))}
+            {system.schema_json.sections
+              .filter((section) => isSectionApplicable(section, character.type))
+              .map((section) => {
+                if (section.layout === 'chips') {
+                  return (
+                    <Card
+                      key={section.id}
+                      style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                    >
+                      <Text style={styles.sectionTitle}>{section.title}</Text>
+                      <View style={styles.conditionWrap}>
+                        {section.fields.map((field) => {
+                          const active = Boolean(values[field.id] ?? field.defaultValue);
+                          return (
+                            <Pressable
+                              key={field.id}
+                              disabled={!canEdit}
+                              onPress={() => setFieldValue(field.id, !active)}
+                              style={[styles.conditionChip, active && styles.conditionChipActive]}
+                            >
+                              <Text style={[styles.conditionText, active && styles.conditionTextActive]}>
+                                {field.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </Card>
+                  );
+                }
+
+                if (section.layout === 'grid') {
+                  return (
+                    <Card
+                      key={section.id}
+                      style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                    >
+                      <Text style={styles.sectionTitle}>{section.title}</Text>
+                      <View style={styles.attrGrid}>
+                        {section.fields.map((field) => (
+                          <View key={field.id} style={styles.attrGridCell}>
+                            {renderField(field)}
+                          </View>
+                        ))}
+                      </View>
+                    </Card>
+                  );
+                }
+
+                return (
+                  <Card
+                    key={section.id}
+                    style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                  >
+                    <Text style={styles.sectionTitle}>{section.title}</Text>
+                    <View style={styles.fieldsWrap}>
+                      {section.fields.map(renderField)}
+                    </View>
+                  </Card>
+                );
+              })}
           </View>
         )}
+
+        {inventorySlot ? inventorySlot(evaluated.scope) : null}
 
         {canEdit ? (
           <Button
@@ -919,5 +1236,171 @@ const styles = StyleSheet.create({
   successText: {
     ...type.caption,
     color: colors.playerBadgeText,
+  },
+  maxInput: {
+    borderColor: colors.borderStrong,
+    color: colors.textSecondary,
+  },
+  attrGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  attrGridCell: {
+    width: '48%',
+    flexGrow: 1,
+    minWidth: 145,
+  },
+  conditionWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  conditionChip: {
+    minHeight: 42,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgBase,
+    justifyContent: 'center',
+  },
+  conditionChipActive: {
+    borderColor: colors.dangerBg,
+    backgroundColor: colors.dangerSurface,
+  },
+  conditionText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  conditionTextActive: {
+    color: colors.dangerText,
+  },
+  skillTableWrap: {
+    gap: spacing.xs,
+  },
+  skillRow: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  skillTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  skillName: {
+    ...type.bodyStrong,
+    color: colors.textPrimary,
+  },
+  skillTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  skillBonus: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.accentPrimary,
+    minWidth: 40,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
+  },
+  skillRollBtn: {
+    minHeight: 40,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    backgroundColor: colors.accentPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  skillRollText: {
+    ...type.caption,
+    fontWeight: '700',
+    color: colors.textOnAccent,
+  },
+  skillControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  trainingGroup: {
+    flexDirection: 'row',
+    gap: 4,
+    flexWrap: 'wrap',
+  },
+  trainingChip: {
+    minHeight: 36,
+    minWidth: 42,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trainingChipActive: {
+    borderColor: colors.accentSecondary,
+    backgroundColor: colors.playerBadgeBg,
+  },
+  trainingText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  trainingTextActive: {
+    color: colors.playerBadgeText,
+  },
+  skillOtherInput: {
+    width: 60,
+    minHeight: 36,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgSurface,
+    color: colors.textPrimary,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  recordListWrap: {
+    gap: spacing.sm,
+  },
+  recordCard: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  recordHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  recordTitle: {
+    ...type.bodyStrong,
+    color: colors.accentPrimary,
+    flex: 1,
+  },
+  recordRollRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  recordRollBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.accentPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

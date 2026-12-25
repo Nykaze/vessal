@@ -43,6 +43,8 @@ const FIELD_TYPES: { id: FieldType; label: string }[] = [
   { id: 'select', label: 'Seleção' },
   { id: 'list', label: 'Lista' },
   { id: 'computed', label: 'Calculado' },
+  { id: 'skill_table', label: 'Perícias' },
+  { id: 'record_list', label: 'Registros' },
 ];
 
 function slugifyId(text: string): string {

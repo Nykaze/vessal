@@ -115,5 +115,319 @@
         { "id": "coragem", "label": "Teste de bravura", "expression": "1d20 + bravura" }
       ]
     }
+  },
+  {
+    "name": "Ordem Paranormal",
+    "description": "Modelo estrutural de ficha de agente, criatura e NPC com 28 perícias, condições, rituais, ataques e controle de carga. Sem texto de livro.",
+    "visibility": "campaign",
+    "schema_json": {
+      "inventoryConfig": {
+        "weightLabel": "Espaços",
+        "capacityFieldId": "limite_carga",
+        "overloadLabel": "Sobrecarga",
+        "categories": ["0", "I", "II", "III", "IV"],
+        "categoryLimitFields": [
+          { "category": "I", "limitFieldId": "lim_cat_1" },
+          { "category": "II", "limitFieldId": "lim_cat_2" },
+          { "category": "III", "limitFieldId": "lim_cat_3" },
+          { "category": "IV", "limitFieldId": "lim_cat_4" }
+        ],
+        "extraFields": [
+          {
+            "id": "tipo_item",
+            "label": "Tipo",
+            "type": "select",
+            "options": ["Equipamento", "Arma", "Proteção", "Acessório", "Explosivo", "Paranormal"],
+            "defaultValue": "Equipamento"
+          },
+          {
+            "id": "modificacoes",
+            "label": "Modificações",
+            "type": "text",
+            "defaultValue": ""
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "identidade",
+          "title": "Identidade",
+          "appliesTo": ["pc"],
+          "fields": [
+            { "id": "jogador", "label": "Jogador", "type": "text", "defaultValue": "" },
+            { "id": "origem", "label": "Origem", "type": "text", "defaultValue": "" },
+            {
+              "id": "classe",
+              "label": "Classe",
+              "type": "select",
+              "options": ["Combatente", "Especialista", "Ocultista"],
+              "defaultValue": "Combatente"
+            },
+            { "id": "trilha", "label": "Trilha", "type": "text", "defaultValue": "" },
+            { "id": "nex", "label": "NEX (%)", "type": "number", "defaultValue": 5, "unit": "%" },
+            { "id": "pe_rodada_extra", "label": "PE/rodada (bônus)", "type": "number", "defaultValue": 0 },
+            { "id": "pe_rodada", "label": "PE por rodada", "type": "computed", "formula": "max(1, ceil(nex / 5)) + pe_rodada_extra" },
+            { "id": "deslocamento", "label": "Deslocamento", "type": "text", "defaultValue": "9m" },
+            {
+              "id": "patente",
+              "label": "Patente",
+              "type": "select",
+              "options": ["Recruta", "Operador", "Agente Especial", "Oficial de Operações", "Agente de Elite"],
+              "defaultValue": "Recruta"
+            },
+            { "id": "prestigio", "label": "Pontos de Prestígio", "type": "number", "defaultValue": 0 }
+          ]
+        },
+        {
+          "id": "atributos",
+          "title": "Atributos",
+          "appliesTo": ["pc"],
+          "layout": "grid",
+          "fields": [
+            { "id": "agilidade", "label": "Agilidade", "type": "number", "defaultValue": 1, "rollExpression": "dpool(agilidade, 20)" },
+            { "id": "forca", "label": "Força", "type": "number", "defaultValue": 1, "rollExpression": "dpool(forca, 20)" },
+            { "id": "intelecto", "label": "Intelecto", "type": "number", "defaultValue": 1, "rollExpression": "dpool(intelecto, 20)" },
+            { "id": "presenca", "label": "Presença", "type": "number", "defaultValue": 1, "rollExpression": "dpool(presenca, 20)" },
+            { "id": "vigor", "label": "Vigor", "type": "number", "defaultValue": 1, "rollExpression": "dpool(vigor, 20)" }
+          ]
+        },
+        {
+          "id": "medidores",
+          "title": "Medidores",
+          "appliesTo": ["pc"],
+          "fields": [
+            { "id": "pv", "label": "Pontos de Vida", "type": "bar", "defaultValue": { "current": 20, "max": 20 } },
+            { "id": "pe", "label": "Pontos de Esforço", "type": "bar", "defaultValue": { "current": 4, "max": 4 } },
+            { "id": "san", "label": "Sanidade", "type": "bar", "defaultValue": { "current": 12, "max": 12 } }
+          ]
+        },
+        {
+          "id": "combate",
+          "title": "Combate",
+          "appliesTo": ["pc"],
+          "fields": [
+            { "id": "protecao", "label": "Proteção", "type": "number", "defaultValue": 0 },
+            { "id": "defesa_outros", "label": "Defesa (outros)", "type": "number", "defaultValue": 0 },
+            { "id": "defesa", "label": "Defesa", "type": "computed", "formula": "10 + agilidade + protecao + defesa_outros" },
+            { "id": "dt_outros", "label": "DT de rituais (outros)", "type": "number", "defaultValue": 0 },
+            { "id": "dt_rituais", "label": "DT de rituais", "type": "computed", "formula": "10 + pe_rodada + presenca + dt_outros" },
+            { "id": "resistencias", "label": "Resistências", "type": "text", "multiline": true, "defaultValue": "" }
+          ]
+        },
+        {
+          "id": "pericias_sec",
+          "title": "Perícias (28)",
+          "appliesTo": ["pc"],
+          "fields": [
+            {
+              "id": "pericias",
+              "label": "Perícias",
+              "type": "skill_table",
+              "rollTemplate": "dpool({attr}, 20) + bonus",
+              "trainingOptions": [
+                { "label": "—", "value": 0 },
+                { "label": "+5", "value": 5 },
+                { "label": "+10", "value": 10 },
+                { "label": "+15", "value": 15 }
+              ],
+              "skills": [
+                { "id": "acrobacia", "label": "Acrobacia", "attribute": "agilidade", "loadPenalty": true },
+                { "id": "adestramento", "label": "Adestramento", "attribute": "presenca", "trainedOnly": true },
+                { "id": "artes", "label": "Artes", "attribute": "presenca", "trainedOnly": true },
+                { "id": "atletismo", "label": "Atletismo", "attribute": "forca" },
+                { "id": "atualidades", "label": "Atualidades", "attribute": "intelecto" },
+                { "id": "ciencias", "label": "Ciências", "attribute": "intelecto", "trainedOnly": true },
+                { "id": "crime", "label": "Crime", "attribute": "agilidade", "trainedOnly": true, "loadPenalty": true },
+                { "id": "diplomacia", "label": "Diplomacia", "attribute": "presenca" },
+                { "id": "enganacao", "label": "Enganação", "attribute": "presenca" },
+                { "id": "fortitude", "label": "Fortitude", "attribute": "vigor" },
+                { "id": "furtividade", "label": "Furtividade", "attribute": "agilidade", "loadPenalty": true },
+                { "id": "iniciativa", "label": "Iniciativa", "attribute": "agilidade" },
+                { "id": "intimidacao", "label": "Intimidação", "attribute": "presenca" },
+                { "id": "intuicao", "label": "Intuição", "attribute": "presenca" },
+                { "id": "investigacao", "label": "Investigação", "attribute": "intelecto" },
+                { "id": "luta", "label": "Luta", "attribute": "forca" },
+                { "id": "medicina", "label": "Medicina", "attribute": "intelecto" },
+                { "id": "ocultismo", "label": "Ocultismo", "attribute": "intelecto", "trainedOnly": true },
+                { "id": "percepcao", "label": "Percepção", "attribute": "presenca" },
+                { "id": "pilotagem", "label": "Pilotagem", "attribute": "agilidade", "trainedOnly": true },
+                { "id": "pontaria", "label": "Pontaria", "attribute": "agilidade" },
+                { "id": "profissao", "label": "Profissão", "attribute": "intelecto", "trainedOnly": true },
+                { "id": "reflexos", "label": "Reflexos", "attribute": "agilidade" },
+                { "id": "religiao", "label": "Religião", "attribute": "presenca", "trainedOnly": true },
+                { "id": "sobrevivencia", "label": "Sobrevivência", "attribute": "intelecto" },
+                { "id": "tatica", "label": "Tática", "attribute": "intelecto", "trainedOnly": true },
+                { "id": "tecnologia", "label": "Tecnologia", "attribute": "intelecto", "trainedOnly": true },
+                { "id": "vontade", "label": "Vontade", "attribute": "presenca" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ataques_sec",
+          "title": "Ataques",
+          "appliesTo": ["pc"],
+          "fields": [
+            {
+              "id": "ataques",
+              "label": "Ataques",
+              "type": "record_list",
+              "columns": [
+                { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Ex.: Arma principal" },
+                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: dpool(forca, 20) + luta" },
+                { "id": "dano", "label": "Dano", "type": "roll", "placeholder": "Ex.: 1d8 + forca" },
+                { "id": "critico", "label": "Crítico", "type": "text", "placeholder": "Ex.: 19/x2" },
+                { "id": "alcance", "label": "Alcance", "type": "text", "placeholder": "Ex.: Corpo a corpo" },
+                { "id": "especial", "label": "Especial", "type": "text", "placeholder": "Observações" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "habilidades_sec",
+          "title": "Habilidades e Rituais",
+          "appliesTo": ["pc"],
+          "fields": [
+            {
+              "id": "habilidades_rituais",
+              "label": "Habilidades e Rituais",
+              "type": "record_list",
+              "columns": [
+                { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Nome da habilidade ou ritual" },
+                { "id": "custo_pe", "label": "Custo em PE", "type": "text", "placeholder": "Ex.: 2 PE" },
+                { "id": "elemento", "label": "Elemento", "type": "select", "options": ["Nenhum", "Sangue", "Morte", "Conhecimento", "Energia", "Medo"] },
+                { "id": "circulo", "label": "Círculo", "type": "select", "options": ["—", "1º", "2º", "3º", "4º"] },
+                { "id": "descricao", "label": "Descritivo", "type": "multiline", "placeholder": "Anotação do grupo" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "carga_sec",
+          "title": "Carga e Limites de Inventário",
+          "appliesTo": ["pc"],
+          "fields": [
+            {
+              "id": "credito",
+              "label": "Crédito",
+              "type": "select",
+              "options": ["Baixo", "Médio", "Alto", "Ilimitado"],
+              "defaultValue": "Baixo"
+            },
+            { "id": "limite_carga_extra", "label": "Limite de carga (bônus)", "type": "number", "defaultValue": 0 },
+            { "id": "limite_carga", "label": "Limite de carga (Espaços)", "type": "computed", "formula": "max(2, forca * 5) + limite_carga_extra" },
+            { "id": "lim_cat_1", "label": "Limite Cat. I", "type": "number", "defaultValue": 2 },
+            { "id": "lim_cat_2", "label": "Limite Cat. II", "type": "number", "defaultValue": 0 },
+            { "id": "lim_cat_3", "label": "Limite Cat. III", "type": "number", "defaultValue": 0 },
+            { "id": "lim_cat_4", "label": "Limite Cat. IV", "type": "number", "defaultValue": 0 }
+          ]
+        },
+        {
+          "id": "condicoes_sec",
+          "title": "Condições",
+          "appliesTo": ["pc"],
+          "layout": "chips",
+          "fields": [
+            { "id": "cond_machucado", "label": "Machucado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_morrendo", "label": "Morrendo", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_sangrando", "label": "Sangrando", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_perturbado", "label": "Perturbado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_enlouquecendo", "label": "Enlouquecendo", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_abalado", "label": "Abalado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_apavorado", "label": "Apavorado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_atordoado", "label": "Atordoado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_desprevenido", "label": "Desprevenido", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_agarrado", "label": "Agarrado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_caido", "label": "Caído", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_fatigado", "label": "Fatigado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_envenenado", "label": "Envenenado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_cego", "label": "Cego", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_paralisado", "label": "Paralisado", "type": "checkbox", "defaultValue": false },
+            { "id": "cond_inconsciente", "label": "Inconsciente", "type": "checkbox", "defaultValue": false }
+          ]
+        },
+        {
+          "id": "descricao_sec",
+          "title": "Descrição",
+          "appliesTo": ["pc"],
+          "fields": [
+            { "id": "aparencia", "label": "Aparência", "type": "text", "multiline": true, "defaultValue": "" },
+            { "id": "personalidade", "label": "Personalidade", "type": "text", "multiline": true, "defaultValue": "" },
+            { "id": "historico", "label": "Histórico", "type": "text", "multiline": true, "defaultValue": "" },
+            { "id": "objetivo", "label": "Objetivo", "type": "text", "multiline": true, "defaultValue": "" }
+          ]
+        },
+        {
+          "id": "entidade_base",
+          "title": "Criatura / NPC",
+          "appliesTo": ["npc", "monster"],
+          "fields": [
+            {
+              "id": "elemento_entidade",
+              "label": "Elemento",
+              "type": "select",
+              "options": ["Nenhum", "Sangue", "Morte", "Conhecimento", "Energia", "Medo"],
+              "defaultValue": "Nenhum"
+            },
+            { "id": "pv_entidade", "label": "Pontos de Vida", "type": "bar", "defaultValue": { "current": 30, "max": 30 } },
+            { "id": "defesa_entidade", "label": "Defesa", "type": "number", "defaultValue": 14 },
+            { "id": "resistencias_entidade", "label": "Resistências", "type": "text", "multiline": true, "defaultValue": "" }
+          ]
+        },
+        {
+          "id": "entidade_ataques",
+          "title": "Ataques",
+          "appliesTo": ["npc", "monster"],
+          "fields": [
+            {
+              "id": "ataques_entidade",
+              "label": "Ataques",
+              "type": "record_list",
+              "columns": [
+                { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Ex.: Investida" },
+                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: 2d20kh1 + 5" },
+                { "id": "dano", "label": "Dano", "type": "roll", "placeholder": "Ex.: 2d6 + 2" },
+                { "id": "critico", "label": "Crítico", "type": "text", "placeholder": "Ex.: 20/x2" },
+                { "id": "alcance", "label": "Alcance", "type": "text", "placeholder": "Ex.: Curto" },
+                { "id": "especial", "label": "Especial", "type": "text", "placeholder": "Observações" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "entidade_habilidades",
+          "title": "Habilidades",
+          "appliesTo": ["npc", "monster"],
+          "fields": [
+            {
+              "id": "habilidades_entidade",
+              "label": "Habilidades",
+              "type": "record_list",
+              "columns": [
+                { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Nome" },
+                { "id": "custo_pe", "label": "Custo / Recarga", "type": "text", "placeholder": "Opcional" },
+                { "id": "elemento", "label": "Elemento", "type": "select", "options": ["Nenhum", "Sangue", "Morte", "Conhecimento", "Energia", "Medo"] },
+                { "id": "descricao", "label": "Descritivo", "type": "multiline", "placeholder": "Anotação do mestre" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "entidade_descritivo",
+          "title": "Descritivo",
+          "appliesTo": ["npc", "monster"],
+          "fields": [
+            { "id": "descritivo_entidade", "label": "Anotações gerais", "type": "text", "multiline": true, "defaultValue": "" }
+          ]
+        }
+      ],
+      "rollPresets": [
+        { "id": "iniciativa_op", "label": "Iniciativa", "expression": "dpool(agilidade, 20) + iniciativa", "appliesTo": ["pc"] },
+        { "id": "percepcao_op", "label": "Percepção", "expression": "dpool(presenca, 20) + percepcao", "appliesTo": ["pc"] },
+        { "id": "fortitude_op", "label": "Fortitude", "expression": "dpool(vigor, 20) + fortitude", "appliesTo": ["pc"] },
+        { "id": "reflexos_op", "label": "Reflexos", "expression": "dpool(agilidade, 20) + reflexos", "appliesTo": ["pc"] },
+        { "id": "vontade_op", "label": "Vontade", "expression": "dpool(presenca, 20) + vontade", "appliesTo": ["pc"] }
+      ]
+    }
   }
 ]
