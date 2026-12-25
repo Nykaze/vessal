@@ -25,7 +25,7 @@ if [ ! -f "${DB_ARCHIVE}" ] || [ ! -f "${STORAGE_ARCHIVE}" ]; then
 fi
 
 echo "Restaurando banco em ${CONTAINER} a partir de ${DB_ARCHIVE}..."
-gunzip -c "${DB_ARCHIVE}" | docker exec -i "${CONTAINER}" psql -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null
+gunzip -c "${DB_ARCHIVE}" | docker exec -i "${CONTAINER}" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null
 
 if [ -n "${STORAGE_DIR}" ]; then
   echo "Restaurando Storage em diretório temporário ${STORAGE_DIR}..."
