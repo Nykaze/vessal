@@ -19,6 +19,7 @@ import { getSystemById } from '../services/systems';
 import { MembersModal } from '../components/campaigns/MembersModal';
 import { CharactersTab } from './tabs/CharactersTab';
 import { SystemTab } from './tabs/SystemTab';
+import { NotesTab } from './tabs/NotesTab';
 import { Badge, Button, EmptyState, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
@@ -96,10 +97,10 @@ export function CampaignWorkspaceScreen({
     }
     if (activeTab === 'notes') {
       return (
-        <EmptyState
-          icon={<FileText size={iconSize.lg} color={colors.accentPrimary} />}
-          title="Anotações"
-          description="Notas da campanha, privadas do mestre e pessoais entram na Etapa 4."
+        <NotesTab
+          campaign={campaign}
+          currentUserId={user?.id ?? ''}
+          isGm={isGm}
         />
       );
     }
