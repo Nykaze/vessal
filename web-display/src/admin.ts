@@ -126,7 +126,7 @@ function openLightbox(url: string): void {
 async function loadSignedUrls(rows: FeedbackRow[]): Promise<void> {
   const missing = rows
     .map((r) => r.screenshot_path)
-    .filter((p): p is string => Boolean(p) && !signedUrlCache.has(p));
+    .filter((p): p is string => typeof p === 'string' && p.length > 0 && !signedUrlCache.has(p));
 
   await Promise.all(
     missing.map(async (path) => {
@@ -360,6 +360,21 @@ async function handleSession(session: Session | null): Promise<void> {
 
 async function boot(): Promise<void> {
   renderLoading('Iniciando painel...');
+
+  // Lê explicitamente tokens do hash OAuth (mais robusto entre versões do supabase-js)
+  if (window.location.hash.includes('access_token=')) {
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    if (accessToken && refreshToken) {
+      await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }
+
   const { data } = await supabase.auth.getSession();
   await handleSession(data.session);
 
