@@ -79,3 +79,7 @@
 | Versão | Build | Data | APK (arm64) | SHA-256 | Notas |
 | --- | --- | --- | --- | --- | --- |
 | `v1.1.0` | `2` | 2026-12-25 | sem build | — | Versionamento real e base para distribuicao |
+
+## Distribuição e Atualização (Blocos 1–6)
+- [x] `db5a9bc` **Bloco 1 — Versionamento de verdade:** `scripts/release-android.mjs` (`npm run release:android`), `src/config/appVersion.ts`, elevação para `1.1.0 (build 2)` em todos os arquivos (`package.json`, `app.json`, `build.gradle`, `strings.xml`, `appVersion.ts`), `.gitignore` protegendo `releases/` e `.ota-export/`, guia de backup da keystore no `README.md`.
+- [x] **Bloco 2 — Atualização silenciosa (`expo-updates` self-hosted):** `expo-updates` instalado via `@expo/agent-cli`, migration `20260101000005_ota_updates.sql` aplicada no home lab (`public.app_ota_updates` + RPC `expo_updates_manifest()` com headers Expo Updates v1, `GET` sem `apikey` confirmado com `204 No Content`), `src/services/otaUpdates.ts`, `UpdateNoticeBanner.tsx`, integração em `App.tsx`, `scripts/publish-ota.mjs` (`npm run ota:publish`) e tabela OTA vs APK novo no `README.md`.

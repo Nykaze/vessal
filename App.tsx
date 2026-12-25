@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,6 +11,13 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { CampaignsScreen } from './src/screens/CampaignsScreen';
 import { CampaignWorkspaceScreen } from './src/screens/CampaignWorkspaceScreen';
 import { CampaignWithRole } from './src/types/domain';
+import {
+  AppliedOtaNotice,
+  fetchSilentOtaUpdate,
+  getUnseenOtaNotice,
+  markOtaNoticeSeen,
+} from './src/services/otaUpdates';
+import { UpdateNoticeBanner } from './src/components/common/UpdateNoticeBanner';
 import { colors } from './src/theme/tokens';
 
 export type RootStackParamList = {
@@ -36,6 +43,19 @@ const vessalNavTheme = {
 
 function AppNavigator() {
   const { session, loading } = useAuth();
+  const [otaNotice, setOtaNotice] = useState<AppliedOtaNotice | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const notice = await getUnseenOtaNotice();
+      if (active && notice) setOtaNotice(notice);
+      await fetchSilentOtaUpdate();
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (loading) {
     return (
@@ -46,11 +66,36 @@ function AppNavigator() {
   }
 
   if (!session) {
-    return <LoginScreen />;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bgBase }}>
+        {otaNotice ? (
+          <UpdateNoticeBanner
+            releaseNotes={otaNotice.releaseNotes}
+            onDismiss={() => {
+              const id = otaNotice.updateId;
+              setOtaNotice(null);
+              markOtaNoticeSeen(id);
+            }}
+          />
+        ) : null}
+        <LoginScreen />
+      </View>
+    );
   }
 
   return (
-    <NavigationContainer theme={vessalNavTheme}>
+    <View style={{ flex: 1, backgroundColor: colors.bgBase }}>
+      {otaNotice ? (
+        <UpdateNoticeBanner
+          releaseNotes={otaNotice.releaseNotes}
+          onDismiss={() => {
+            const id = otaNotice.updateId;
+            setOtaNotice(null);
+            markOtaNoticeSeen(id);
+          }}
+        />
+      ) : null}
+      <NavigationContainer theme={vessalNavTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
         <Stack.Screen name="Campaigns">
           {({ navigation }) => (
@@ -74,7 +119,8 @@ function AppNavigator() {
           {({ navigation }) => <ProfileScreen onBack={() => navigation.goBack()} />}
         </Stack.Screen>
       </Stack.Navigator>
-    </NavigationContainer>
+      </NavigationContainer>
+    </View>
   );
 }
 

@@ -51,8 +51,15 @@
     "plugins": [
       "expo-secure-store",
       "expo-web-browser",
-      "expo-image"
+      "expo-image",
+      "expo-updates"
     ],
-    "runtimeVersion": "1.1.0"
+    "runtimeVersion": "1.1.0",
+    "updates": {
+      "enabled": true,
+      "url": "https://taverna-do-mestre.rove-draco.ts.net:8443/rest/v1/rpc/expo_updates_manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

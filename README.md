@@ -143,3 +143,19 @@ C:\Users\gabs\.android\vessal-local.keystore
 2. Uma cópia em **pendrive** guardado ou na pasta segura `/home/umbrel/vessal-backups/` do home lab.
 
 *(A pasta `releases/` e qualquer `*.keystore` estão no `.gitignore`.)*
+
+### Atualização silenciosa (OTA — sem enviar APK novo)
+O Vessal usa `expo-updates` apontando para o próprio home lab (`expo_updates_manifest` no Postgres), servindo o bundle e assets estáticos no GitHub Pages (`/vessal/ota/...`). A `runtimeVersion` fica travada à versão do APK para código novo nunca cair em binário incompatível.
+
+- **Publicar uma atualização silenciosa:**
+  ```powershell
+  npm run ota:publish -- "Descrição curta do que mudou"
+  ```
+  O app baixa em segundo plano na próxima abertura e aplica automaticamente na abertura seguinte, mostrando um aviso discreto com o que mudou.
+
+| Pode ir por atualização silenciosa (OTA) | Exige gerar e distribuir APK novo |
+| --- | --- |
+| Telas, textos e traduções | Nova biblioteca nativa |
+| Layout, cores e ajustes visuais | Nova permissão no AndroidManifest |
+| Correções em JavaScript / TypeScript | Troca de ícone ou splash screen |
+| Modelos de sistema e fórmulas (JSON) | Atualização do Expo SDK / React Native |
