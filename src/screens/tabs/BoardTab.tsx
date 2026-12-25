@@ -47,17 +47,19 @@ import {
   WallType,
 } from '../../types/domain';
 import {
+  SceneLiveChannel,
   SceneUpdatePatch,
   appendSceneFogExplored,
   clearSceneFogExplored,
   createScene,
   createSceneElement,
+  createSceneLiveChannel,
   deleteSceneElement,
   listCampaignScenes,
   listSceneElements,
   listSceneFogExplored,
   moveSceneElement,
-  subscribeSceneElements,
+  subscribeSceneElementsIncremental,
   subscribeSceneFogExplored,
   subscribeSceneMeta,
   updateScene,
@@ -69,7 +71,7 @@ import {
   deleteSceneWall,
   listSceneWalls,
   setDoorState,
-  subscribeSceneWalls,
+  subscribeSceneWallsIncremental,
   updateSceneWall,
 } from '../../services/walls';
 import { listCampaignCharacters } from '../../services/characters';
@@ -108,7 +110,19 @@ export function BoardTab({
   const [elements, setElements] = useState<SceneElement[]>([]);
   const [walls, setWalls] = useState<SceneWall[]>([]);
   const [exploredFog, setExploredFog] = useState<SceneFogExplored[]>([]);
+  const [remoteDrags, setRemoteDrags] = useState<Record<string, Point2D>>({});
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [characters, setCharacters] = useState<Character[]>([]);
+
+  const liveChannelRef = React.useRef<SceneLiveChannel | null>(null);
+  const pendingMovesRef = React.useRef<Set<string>>(new Set());
+  const syncNoticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showSyncNotice = useCallback((msg: string) => {
+    setSyncNotice(msg);
+    if (syncNoticeTimerRef.current) clearTimeout(syncNoticeTimerRef.current);
+    syncNoticeTimerRef.current = setTimeout(() => setSyncNotice(null), 2400);
+  }, []);
   const [mapUrl, setMapUrl] = useState<string | null>(null);
   const [tokenUrls, setTokenUrls] = useState<Record<string, string>>({});
 
@@ -254,26 +268,80 @@ export function BoardTab({
       setElements([]);
       setWalls([]);
       setExploredFog([]);
+      setRemoteDrags({});
       setMapUrl(null);
       return;
     }
     lastFogRecordedRef.current = {};
+    setRemoteDrags({});
     loadElements(activeScene.id);
     loadWalls(activeScene.id);
     loadExploredFog(activeScene.id);
-    const unsubEl = subscribeSceneElements(activeScene.id, () => loadElements(activeScene.id));
-    const unsubWalls = subscribeSceneWalls(activeScene.id, isGm, () => loadWalls(activeScene.id));
+
+    const unsubEl = subscribeSceneElementsIncremental(activeScene.id, {
+      onInsert: (row) => {
+        setElements((prev) => (prev.some((e) => e.id === row.id) ? prev : [...prev, row]));
+      },
+      onUpdate: (row) => {
+        setElements((prev) => {
+          const exists = prev.find((e) => e.id === row.id);
+          if (!exists) return [...prev, row];
+          if (pendingMovesRef.current.has(row.id) && row.version < exists.version) return prev;
+          if (row.version < exists.version) return prev;
+          return prev.map((e) => (e.id === row.id ? row : e));
+        });
+        setRemoteDrags((prev) => {
+          if (!(row.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[row.id];
+          return next;
+        });
+      },
+      onDelete: (id) => {
+        setElements((prev) => prev.filter((e) => e.id !== id));
+      },
+    });
+
+    const unsubWalls = subscribeSceneWallsIncremental(activeScene.id, isGm, {
+      onInsert: (wall) => {
+        setWalls((prev) => (prev.some((w) => w.id === wall.id) ? prev : [...prev, wall]));
+      },
+      onUpdate: (wall) => {
+        setWalls((prev) => {
+          const exists = prev.find((w) => w.id === wall.id);
+          if (!exists) return [...prev, wall];
+          if (wall.version < exists.version) return prev;
+          return prev.map((w) => (w.id === wall.id ? wall : w));
+        });
+      },
+      onDelete: (id) => {
+        setWalls((prev) => prev.filter((w) => w.id !== id));
+      },
+    });
+
     const unsubFog = subscribeSceneFogExplored(activeScene.id, () => loadExploredFog(activeScene.id));
     const unsubMeta = subscribeSceneMeta(activeScene.id, (fresh) => {
       if (!fresh) return;
       setScenes((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
     });
+
+    const live = createSceneLiveChannel(activeScene.id, {
+      onTokenDrag: ({ elementId, x, y }) => {
+        if (pendingMovesRef.current.has(elementId)) return;
+        setRemoteDrags((prev) => ({ ...prev, [elementId]: { x, y } }));
+      },
+    });
+    liveChannelRef.current = live;
+
     return () => {
       unsubEl();
       unsubWalls();
       unsubFog();
       unsubMeta();
+      live.unsubscribe();
+      liveChannelRef.current = null;
       if (fogTimerRef.current) clearTimeout(fogTimerRef.current);
+      if (syncNoticeTimerRef.current) clearTimeout(syncNoticeTimerRef.current);
     };
   }, [activeScene?.id, isGm, loadElements, loadWalls, loadExploredFog]);
 
@@ -594,11 +662,35 @@ export function BoardTab({
     setEditingElModal(false);
   };
 
+  const handleTokenDragLive = useCallback(
+    (elementId: string, x: number, y: number) => {
+      liveChannelRef.current?.broadcastDrag(elementId, x, y, currentUserId);
+    },
+    [currentUserId]
+  );
+
   const handleMoveTokenCommit = async (el: SceneElement, x: number, y: number) => {
-    setElements((prev) => prev.map((item) => (item.id === el.id ? { ...item, x, y } : item)));
+    pendingMovesRef.current.add(el.id);
+    setElements((prev) =>
+      prev.map((item) => (item.id === el.id ? { ...item, x, y } : item))
+    );
     const res = await moveSceneElement(el.id, el.version, x, y);
+    pendingMovesRef.current.delete(el.id);
     if (res.data) {
-      setElements((prev) => prev.map((item) => (item.id === el.id ? res.data! : item)));
+      // Posição final sempre autoritativa do servidor (evita duplicar ou divergir)
+      setElements((prev) =>
+        prev.map((item) => (item.id === el.id ? res.data! : item))
+      );
+      setRemoteDrags((prev) => {
+        if (!(el.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[el.id];
+        return next;
+      });
+      liveChannelRef.current?.broadcastSyncPulse('token_moved');
+    }
+    if (res.conflict) {
+      showSyncNotice('Posição sincronizada com o servidor');
     }
   };
 
@@ -1036,11 +1128,13 @@ export function BoardTab({
           ownedCharacterIds={ownedCharacterIds}
           wallSnapEnabled={wallSnapEnabled}
           draftWallStart={draftWallStart}
+          remoteDrags={remoteDrags}
           onWallTapPoint={handleWallTapPoint}
           onSelectWall={setSelectedWall}
           selectedWallId={selectedWall?.id}
           onPlaceLightAt={handlePlaceLightAt}
           onMoveTokenCommit={handleMoveTokenCommit}
+          onTokenDragLive={handleTokenDragLive}
           onVisionPolygonsComputed={handleVisionPolygonsComputed}
           onCreateStroke={handleCreateStroke}
           onCreateFogRect={handleCreateFogRect}
@@ -1055,15 +1149,17 @@ export function BoardTab({
         <View style={styles.statusPill}>
           <Badge
             label={
-              tool === 'wall'
-                ? draftWallStart
-                  ? 'Toque no próximo ponto'
-                  : 'Toque para iniciar parede'
-                : tool === 'light'
-                  ? 'Toque para posicionar luz'
-                  : `${elements.length} itens · ${walls.length} paredes${isGm ? ' · GM' : ''}`
+              syncNotice
+                ? syncNotice
+                : tool === 'wall'
+                  ? draftWallStart
+                    ? 'Toque no próximo ponto'
+                    : 'Toque para iniciar parede'
+                  : tool === 'light'
+                    ? 'Toque para posicionar luz'
+                    : `${elements.length} itens · ${walls.length} paredes${isGm ? ' · GM' : ''}`
             }
-            tone={isGm ? 'gm' : 'neutral'}
+            tone={syncNotice ? 'player' : isGm ? 'gm' : 'neutral'}
           />
         </View>
 

@@ -236,6 +236,109 @@ export function subscribeSceneElements(sceneId: string, onChange: () => void) {
   };
 }
 
+export function subscribeSceneElementsIncremental(
+  sceneId: string,
+  handlers: {
+    onInsert: (el: SceneElement) => void;
+    onUpdate: (el: SceneElement) => void;
+    onDelete: (id: string) => void;
+  }
+) {
+  const channel = supabase
+    .channel(`scene_elements_inc:${sceneId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'scene_elements',
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => handlers.onInsert(normalizeElement(payload.new as Record<string, unknown>))
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'scene_elements',
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => handlers.onUpdate(normalizeElement(payload.new as Record<string, unknown>))
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'scene_elements',
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => {
+        const oldRow = payload.old as Record<string, unknown> | null;
+        if (oldRow?.id) handlers.onDelete(String(oldRow.id));
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export interface SceneLiveChannel {
+  broadcastDrag: (elementId: string, x: number, y: number, senderId: string) => void;
+  broadcastSyncPulse: (reason: string) => void;
+  unsubscribe: () => void;
+}
+
+export function createSceneLiveChannel(
+  sceneId: string,
+  handlers: {
+    onTokenDrag?: (payload: { elementId: string; x: number; y: number; senderId: string }) => void;
+    onSyncPulse?: (reason: string) => void;
+  }
+): SceneLiveChannel {
+  const channel = supabase
+    .channel(`vessal-scene-live:${sceneId}`, {
+      config: { broadcast: { self: false } },
+    })
+    .on('broadcast', { event: 'token_drag' }, ({ payload }) => {
+      if (
+        handlers.onTokenDrag &&
+        payload?.elementId &&
+        typeof payload.x === 'number' &&
+        typeof payload.y === 'number'
+      ) {
+        handlers.onTokenDrag(payload as { elementId: string; x: number; y: number; senderId: string });
+      }
+    })
+    .on('broadcast', { event: 'sync_pulse' }, ({ payload }) => {
+      if (handlers.onSyncPulse) handlers.onSyncPulse(String(payload?.reason ?? 'update'));
+    })
+    .subscribe();
+
+  return {
+    broadcastDrag: (elementId, x, y, senderId) => {
+      channel.send({
+        type: 'broadcast',
+        event: 'token_drag',
+        payload: { elementId, x, y, senderId },
+      });
+    },
+    broadcastSyncPulse: (reason) => {
+      channel.send({
+        type: 'broadcast',
+        event: 'sync_pulse',
+        payload: { reason, at: Date.now() },
+      });
+    },
+    unsubscribe: () => {
+      supabase.removeChannel(channel);
+    },
+  };
+}
+
 export async function listSceneFogExplored(
   sceneId: string
 ): Promise<{ data: SceneFogExplored[]; error: string | null }> {

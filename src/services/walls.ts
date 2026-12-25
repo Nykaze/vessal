@@ -169,6 +169,17 @@ export async function deleteSceneWall(wallId: string): Promise<{ error: string |
   return { error: error?.message ?? null };
 }
 
+function normalizeWall(row: Record<string, unknown>): SceneWall {
+  return {
+    ...(row as unknown as SceneWall),
+    x1: Number(row.x1),
+    y1: Number(row.y1),
+    x2: Number(row.x2),
+    y2: Number(row.y2),
+    version: Number(row.version ?? 1),
+  };
+}
+
 export function subscribeSceneWalls(sceneId: string, isGm: boolean, onChange: () => void) {
   const table = isGm ? 'scene_walls' : 'scene_walls_player';
   const channel = supabase
@@ -182,6 +193,58 @@ export function subscribeSceneWalls(sceneId: string, isGm: boolean, onChange: ()
         filter: `scene_id=eq.${sceneId}`,
       },
       () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeSceneWallsIncremental(
+  sceneId: string,
+  isGm: boolean,
+  handlers: {
+    onInsert: (wall: SceneWall) => void;
+    onUpdate: (wall: SceneWall) => void;
+    onDelete: (id: string) => void;
+  }
+) {
+  const table = isGm ? 'scene_walls' : 'scene_walls_player';
+  const channel = supabase
+    .channel(`${table}_inc:${sceneId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table,
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => handlers.onInsert(normalizeWall(payload.new as Record<string, unknown>))
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table,
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => handlers.onUpdate(normalizeWall(payload.new as Record<string, unknown>))
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table,
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      (payload) => {
+        const oldRow = payload.old as Record<string, unknown> | null;
+        if (oldRow?.id) handlers.onDelete(String(oldRow.id));
+      }
     )
     .subscribe();
 

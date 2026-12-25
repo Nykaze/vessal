@@ -27,6 +27,7 @@ import {
   TokenData,
 } from '../../types/domain';
 import { VisibilityCache, wallToSegment, type Point2D } from '../../engine/visibility';
+import { resolveTokenMovement, snapPointToGrid } from '../../engine/movement';
 import {
   extractSceneLightsAndVision,
   hexToRgba,
@@ -247,6 +248,8 @@ export function TabletopCanvas({
 
   const camStartRef = useRef(camera);
   const dragTokenRef = useRef<{ el: SceneElement; startX: number; startY: number } | null>(null);
+  const lastValidPosRef = useRef<Point2D | null>(null);
+  const lastBroadcastAtRef = useRef(0);
   const strokeRef = useRef<Point[]>([]);
   const rectStartRef = useRef<Point | null>(null);
   const rulerStartRef = useRef<Point | null>(null);
@@ -332,11 +335,6 @@ export function TabletopCanvas({
     x: (sx - camera.tx) / camera.scale,
     y: (sy - camera.ty) / camera.scale,
   });
-
-  const snapCoord = (value: number, step: number, offset = 0) => {
-    if (!scene.grid_snap || step <= 0) return value;
-    return Math.round((value - offset) / step) * step + offset;
-  };
 
   const snapWallPoint = (raw: Point): Point => {
     const vertexSnapRadius = 18 / Math.max(0.4, camera.scale);
@@ -504,13 +502,17 @@ export function TabletopCanvas({
       if (tool === 'select') {
         const hit = findTokenOrLightAt(world.x, world.y);
         if (hit && canDragToken(hit)) {
-          dragTokenRef.current = { el: hit, startX: Number(hit.x), startY: Number(hit.y) };
-          setDragState({ id: hit.id, x: Number(hit.x), y: Number(hit.y) });
+          const sx = Number(hit.x);
+          const sy = Number(hit.y);
+          dragTokenRef.current = { el: hit, startX: sx, startY: sy };
+          lastValidPosRef.current = { x: sx, y: sy };
+          setDragState({ id: hit.id, x: sx, y: sy });
           onSelectElement?.(hit);
           onSelectWall(null);
           return;
         }
         dragTokenRef.current = null;
+        lastValidPosRef.current = null;
         camStartRef.current = camera;
       } else if (tool === 'wall' || tool === 'light') {
         camStartRef.current = camera;
@@ -531,10 +533,36 @@ export function TabletopCanvas({
       if (tool === 'select') {
         if (dragTokenRef.current) {
           const { startX, startY, el } = dragTokenRef.current;
-          const nextX = startX + e.translationX / camera.scale;
-          const nextY = startY + e.translationY / camera.scale;
+          const rawX = startX + e.translationX / camera.scale;
+          const rawY = startY + e.translationY / camera.scale;
+          const w = el.type === 'light' ? 0 : Number(el.width) || 56;
+          const h = el.type === 'light' ? 0 : Number(el.height) || 56;
+          const maxX = Math.max(0, scene.width - w);
+          const maxY = Math.max(0, scene.height - h);
+
+          let nextX = Math.max(0, Math.min(maxX, rawX));
+          let nextY = Math.max(0, Math.min(maxY, rawY));
+
+          if (el.type === 'token' && scene.restrict_movement_through_walls !== false) {
+            const prev = lastValidPosRef.current ?? { x: startX, y: startY };
+            const moved = resolveTokenMovement(
+              { x: prev.x + w / 2, y: prev.y + h / 2 },
+              { x: nextX + w / 2, y: nextY + h / 2 },
+              wallSegments,
+              { tokenRadius: Math.min(w, h) * 0.42, restrictThroughWalls: true }
+            );
+            nextX = Math.max(0, Math.min(maxX, moved.position.x - w / 2));
+            nextY = Math.max(0, Math.min(maxY, moved.position.y - h / 2));
+          }
+
+          lastValidPosRef.current = { x: nextX, y: nextY };
           setDragState({ id: el.id, x: nextX, y: nextY });
-          onTokenDragLive?.(el.id, nextX, nextY);
+
+          const now = Date.now();
+          if (onTokenDragLive && now - lastBroadcastAtRef.current >= 80) {
+            lastBroadcastAtRef.current = now;
+            onTokenDragLive(el.id, nextX, nextY);
+          }
         } else {
           setCamera({
             ...camStartRef.current,
@@ -571,14 +599,32 @@ export function TabletopCanvas({
     .onEnd(() => {
       if (tool === 'select' && dragTokenRef.current && dragState) {
         const el = dragTokenRef.current.el;
-        const step = Number(scene.grid_size) || 64;
-        const ox = Number(scene.grid_offset_x) || 0;
-        const oy = Number(scene.grid_offset_y) || 0;
-        const maxX = el.type === 'light' ? scene.width : scene.width - el.width;
-        const maxY = el.type === 'light' ? scene.height : scene.height - el.height;
-        const finalX = Math.max(0, Math.min(maxX, snapCoord(dragState.x, step, ox)));
-        const finalY = Math.max(0, Math.min(maxY, snapCoord(dragState.y, step, oy)));
+        const w = el.type === 'light' ? 0 : Number(el.width) || 56;
+        const h = el.type === 'light' ? 0 : Number(el.height) || 56;
+        const maxX = Math.max(0, scene.width - w);
+        const maxY = Math.max(0, scene.height - h);
+
+        const curPos = lastValidPosRef.current ?? { x: dragState.x, y: dragState.y };
+        const snapped = snapPointToGrid(curPos, scene);
+        let finalX = Math.max(0, Math.min(maxX, snapped.x));
+        let finalY = Math.max(0, Math.min(maxY, snapped.y));
+
+        // Revalida colisão após snap na grade para o encaixe nunca atravessar uma parede
+        if (el.type === 'token' && scene.restrict_movement_through_walls !== false) {
+          const checked = resolveTokenMovement(
+            { x: curPos.x + w / 2, y: curPos.y + h / 2 },
+            { x: finalX + w / 2, y: finalY + h / 2 },
+            wallSegments,
+            { tokenRadius: Math.min(w, h) * 0.42, restrictThroughWalls: true }
+          );
+          if (!checked.allowed) {
+            finalX = Math.max(0, Math.min(maxX, curPos.x));
+            finalY = Math.max(0, Math.min(maxY, curPos.y));
+          }
+        }
+
         dragTokenRef.current = null;
+        lastValidPosRef.current = null;
         setDragState(null);
         if (Math.hypot(finalX - el.x, finalY - el.y) > 1) {
           onMoveTokenCommit(el, finalX, finalY);
