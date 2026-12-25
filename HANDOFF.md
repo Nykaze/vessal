@@ -2,22 +2,13 @@
 
 ## Estado atual
 - **App (Etapas 1–7 iniciais):** Concluído e validado localmente (`02c40c6`).
-- **Home lab — Etapa em andamento:** Etapa 1 concluída (inspeção somente leitura); iniciando Etapa 2 (Supabase self-hosted no home lab).
-- **Endereço público alvo da API:** `https://taverna-do-mestre.rove-draco.ts.net:8443` (Tailscale Funnel `:8443`, sem tocar na porta `:443` da Taverna).
-
-## App inicial (Etapas 1–7 — concluídas)
-- [x] `a7740da` Etapa 1 — Fundação
-- [x] `304e6c1` Etapa 2 — Campanhas e membros
-- [x] `dfb0f28` Etapa 3 — Sistema modular e fichas
-- [x] `95fb1a5` Etapa 4 — Anotações
-- [x] `b6f7530` Etapa 5 — Imagens
-- [x] `7be5995` Etapa 6 — Quadro visual Skia (`42.94 MB`, cold start `522 ms`, `TOTAL PSS 173.9 MB`)
-- [x] `02c40c6` Etapa 7 — Módulos, medições e capturas finais
+- **Home lab:** Etapa 2 concluída (10/10 containers `Up`/`healthy` com `unless-stopped`, 11 tabelas + RLS + bucket `vessal-media`, `3.0 GiB` RAM livre após restart). Iniciando Etapa 3.
+- **Endereço público alvo da API:** `https://taverna-do-mestre.rove-draco.ts.net:8443`
 
 ## Hospedagem no Home Lab (Etapas 1–6)
-- [x] Etapa 1 — Inspeção do home lab (`umbrel`, Debian 13, Docker `28.5.0`, Compose `v5.6.1`, `4.3 GiB` RAM livre, `384 GB` disco livre, Funnel na `:443` para Taverna → Vessal usará `:8443`)
-- [ ] Etapa 2 — Supabase de produção no home lab (`/home/umbrel/vessal-supabase`)
-- [ ] Etapa 3 — Exposição segura (Funnel `:8443` só API; Studio/Postgres fechados)
+- [x] Etapa 1 — Inspeção do home lab (`e5c904f`)
+- [x] Etapa 2 — Supabase de produção em `/home/umbrel/vessal-supabase` (volumes nomeados `vessal_db_data`, `vessal_storage_data`, segredos gerados localmente `chmod 600`, `docker compose restart` provado, `3.0 GiB` RAM disponível)
+- [ ] Etapa 3 — Exposição segura (Tailscale Funnel `:8443` só API; Studio/Postgres fechados)
 - [ ] Etapa 4 — Login social real (Google; e-mail/senha bloqueado no servidor)
 - [ ] Etapa 5 — Backup automático diário e teste real de restauração
 - [ ] Etapa 6 — App apontando para casa, cache offline e prova final no Galaxy M12
