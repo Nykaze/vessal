@@ -1,0 +1,119 @@
+[
+  {
+    "name": "Vice & Ruas",
+    "description": "Sistema urbano inspirado em GTA: direção, tiroteio, lábia, colete e nível de procurado. 100% definido por dados.",
+    "visibility": "campaign",
+    "schema_json": {
+      "sections": [
+        {
+          "id": "perfil",
+          "title": "Identidade na Rua",
+          "fields": [
+            { "id": "vulgo", "label": "Vulgo", "type": "text", "defaultValue": "" },
+            {
+              "id": "origem",
+              "label": "Bairro / Facção",
+              "type": "select",
+              "options": ["Centro", "Porto", "Subúrbio", "Independente"],
+              "defaultValue": "Centro"
+            },
+            { "id": "foragido", "label": "Procurado pela polícia", "type": "checkbox", "defaultValue": false }
+          ]
+        },
+        {
+          "id": "atributos",
+          "title": "Atributos",
+          "fields": [
+            { "id": "direcao", "label": "Direção", "type": "number", "defaultValue": 2, "rollExpression": "2d6 + direcao" },
+            { "id": "tiro", "label": "Tiro", "type": "number", "defaultValue": 2, "rollExpression": "2d6 + tiro" },
+            { "id": "labia", "label": "Lábia", "type": "number", "defaultValue": 1, "rollExpression": "2d6 + labia" },
+            { "id": "furtividade", "label": "Furtividade", "type": "number", "defaultValue": 1, "rollExpression": "2d6 + furtividade" },
+            { "id": "street_cred", "label": "Reputação", "type": "number", "defaultValue": 1 }
+          ]
+        },
+        {
+          "id": "status",
+          "title": "Estado Físico",
+          "fields": [
+            { "id": "vida", "label": "Vida", "type": "bar", "defaultValue": { "current": 20, "max": 20 }, "maxFormula": "16 + street_cred * 4" },
+            { "id": "colete", "label": "Colete", "type": "bar", "defaultValue": { "current": 10, "max": 10 }, "maxFormula": "10" },
+            { "id": "procurado", "label": "Nível de Procurado", "type": "bar", "defaultValue": { "current": 0, "max": 5 }, "maxFormula": "5" },
+            { "id": "reflexo", "label": "Reflexo de Fuga", "type": "computed", "formula": "floor((direcao + furtividade) / 2) + if(foragido, 1, 0)" },
+            { "id": "defesa_total", "label": "Proteção Total", "type": "computed", "formula": "vida.current + colete.current" }
+          ]
+        },
+        {
+          "id": "inventario",
+          "title": "Arsenal e Veículos",
+          "fields": [
+            { "id": "armas", "label": "Armas", "type": "list", "defaultValue": ["Pistola 9mm"] },
+            { "id": "veiculos", "label": "Veículos", "type": "list", "defaultValue": ["Cupê rebaixado"] }
+          ]
+        }
+      ],
+      "rollPresets": [
+        { "id": "fuga", "label": "Fuga no trânsito", "expression": "2d6 + direcao" },
+        { "id": "tiroteio", "label": "Rajada", "expression": "2d6 + tiro" },
+        { "id": "negociacao", "label": "Desenrolo", "expression": "2d6 + labia" },
+        { "id": "iniciativa_rua", "label": "Reação", "expression": "1d10 + reflexo" }
+      ]
+    }
+  },
+  {
+    "name": "Última Natal",
+    "description": "Fantasia natalina: espírito festivo, geada, Lista Boa e magia de inverno. 100% definido por dados.",
+    "visibility": "campaign",
+    "schema_json": {
+      "sections": [
+        {
+          "id": "natureza",
+          "title": "Natureza Festiva",
+          "fields": [
+            {
+              "id": "arquetipo",
+              "label": "Arquétipo",
+              "type": "select",
+              "options": ["Guardião da Lareira", "Artesão do Norte", "Mensageiro da Neve", "Bardo dos Sinos"],
+              "defaultValue": "Guardião da Lareira"
+            },
+            { "id": "na_lista_boa", "label": "Na Lista Boa", "type": "checkbox", "defaultValue": true },
+            { "id": "nivel", "label": "Nível", "type": "number", "defaultValue": 1 }
+          ]
+        },
+        {
+          "id": "dons",
+          "title": "Dons de Inverno",
+          "fields": [
+            { "id": "espirito", "label": "Espírito", "type": "number", "defaultValue": 3, "rollExpression": "1d20 + espirito" },
+            { "id": "geada", "label": "Geada", "type": "number", "defaultValue": 2, "rollExpression": "1d20 + geada" },
+            { "id": "astucia", "label": "Astúcia", "type": "number", "defaultValue": 2, "rollExpression": "1d20 + astucia" },
+            { "id": "bravura", "label": "Bravura", "type": "number", "defaultValue": 1, "rollExpression": "1d20 + bravura" }
+          ]
+        },
+        {
+          "id": "vitalidade",
+          "title": "Vitalidade e Magia",
+          "fields": [
+            { "id": "energia", "label": "Vitalidade", "type": "bar", "defaultValue": { "current": 14, "max": 14 }, "maxFormula": "10 + bravura * 2 + nivel * 2" },
+            { "id": "magia", "label": "Magia Natalina", "type": "bar", "defaultValue": { "current": 9, "max": 9 }, "maxFormula": "espirito * 3" },
+            { "id": "defesa_gelida", "label": "Defesa Gélida", "type": "computed", "formula": "10 + geada + if(na_lista_boa, 2, 0)" },
+            { "id": "brilho", "label": "Potência do Milagre", "type": "computed", "formula": "max(espirito, geada) + nivel" }
+          ]
+        },
+        {
+          "id": "reliquias",
+          "title": "Relíquias",
+          "fields": [
+            { "id": "itens", "label": "Itens e Presentes", "type": "list", "defaultValue": ["Sino de latão", "Cachecol encantado"] },
+            { "id": "voto", "label": "Promessa da Noite", "type": "text", "defaultValue": "" }
+          ]
+        }
+      ],
+      "rollPresets": [
+        { "id": "milagre", "label": "Milagre natalino", "expression": "1d20 + brilho" },
+        { "id": "sopro_geada", "label": "Sopro de geada", "expression": "2d8 + geada" },
+        { "id": "coragem", "label": "Teste de bravura", "expression": "1d20 + bravura" }
+      ]
+    }
+  }
+]

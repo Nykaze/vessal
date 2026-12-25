@@ -6,17 +6,19 @@ import {
   Compass,
   Crown,
   FileText,
-  Layers,
   Map as MapIcon,
   Shield,
   SlidersHorizontal,
   Users,
 } from 'lucide-react-native';
-import { Campaign, CampaignWithRole } from '../types/domain';
+import { Campaign, CampaignWithRole, RpgSystem } from '../types/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { getCampaignById } from '../services/campaigns';
+import { getSystemById } from '../services/systems';
 import { MembersModal } from '../components/campaigns/MembersModal';
+import { CharactersTab } from './tabs/CharactersTab';
+import { SystemTab } from './tabs/SystemTab';
 import { Badge, Button, EmptyState, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
@@ -40,6 +42,7 @@ export function CampaignWorkspaceScreen({
   const { isTablet } = useBreakpoint();
 
   const [campaign, setCampaign] = useState<Campaign>(initialCampaign);
+  const [system, setSystem] = useState<RpgSystem | null>(null);
   const [role] = useState(initialCampaign.role);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('sheets');
   const [membersOpen, setMembersOpen] = useState(false);
@@ -48,7 +51,15 @@ export function CampaignWorkspaceScreen({
 
   const refreshCampaign = useCallback(async () => {
     const fresh = await getCampaignById(campaign.id);
-    if (fresh) setCampaign(fresh);
+    if (fresh) {
+      setCampaign(fresh);
+      if (fresh.system_id) {
+        const sys = await getSystemById(fresh.system_id);
+        setSystem(sys);
+      } else {
+        setSystem(null);
+      }
+    }
   }, [campaign.id]);
 
   useEffect(() => {
@@ -66,10 +77,11 @@ export function CampaignWorkspaceScreen({
   const renderTabBody = () => {
     if (activeTab === 'sheets') {
       return (
-        <EmptyState
-          icon={<BookOpen size={iconSize.lg} color={colors.accentPrimary} />}
-          title="Fichas da campanha"
-          description="As fichas modulares de jogadores, NPCs e monstros chegam na Etapa 3."
+        <CharactersTab
+          campaign={campaign}
+          system={system}
+          currentUserId={user?.id ?? ''}
+          isGm={isGm}
         />
       );
     }
@@ -92,10 +104,15 @@ export function CampaignWorkspaceScreen({
       );
     }
     return (
-      <EmptyState
-        icon={<Layers size={iconSize.lg} color={colors.accentPrimary} />}
-        title="Sistema modular"
-        description="O editor de moldes, fórmulas seguras e dados entra na Etapa 3."
+      <SystemTab
+        campaign={campaign}
+        currentUserId={user?.id ?? ''}
+        isGm={isGm}
+        system={system}
+        onSystemChanged={(nextSys, nextCamp) => {
+          setSystem(nextSys);
+          if (nextCamp) setCampaign(nextCamp);
+        }}
       />
     );
   };
@@ -104,7 +121,13 @@ export function CampaignWorkspaceScreen({
     <SafeAreaView style={styles.safeArea}>
       <ScreenHeader
         title={campaign.name}
-        subtitle={isGm ? 'Mestre da mesa' : 'Jogador'}
+        subtitle={
+          system
+            ? `${isGm ? 'Mestre' : 'Jogador'} · ${system.name}`
+            : isGm
+              ? 'Mestre da mesa'
+              : 'Jogador'
+        }
         onBack={onBack}
         right={
           <View style={styles.headerRight}>
