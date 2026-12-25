@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vessal",
     "slug": "vessal",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "vessal",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -42,7 +42,8 @@
             "DEFAULT"
           ]
         }
-      ]
+      ],
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -51,6 +52,7 @@
       "expo-secure-store",
       "expo-web-browser",
       "expo-image"
-    ]
+    ],
+    "runtimeVersion": "1.1.0"
   }
 }

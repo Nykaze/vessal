@@ -54,3 +54,7 @@ supabase/.branches/
 # web display build & deps
 web-display/node_modules/
 web-display/dist/
+
+# release artifacts & OTA temp export
+releases/
+.ota-export/

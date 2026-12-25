@@ -73,3 +73,9 @@
 1. Google OAuth: chaves já gravadas em `/home/umbrel/vessal-supabase/.env` (`chmod 600`); falta rodar `cd /home/umbrel/vessal-supabase && sudo docker compose up -d auth` no home lab para ativar o serviço.
 2. (Opcional) Microsoft Entra com o mesmo callback. Apple continua fora até pagar Apple Developer.
 3. Fazer 1 login real com Google no Galaxy M12 em dados móveis (4G/5G) após reiniciar o `auth`.
+
+## Histórico de Releases
+
+| Versão | Build | Data | APK (arm64) | SHA-256 | Notas |
+| --- | --- | --- | --- | --- | --- |
+| `v1.1.0` | `2` | 2026-12-25 | sem build | — | Versionamento real e base para distribuicao |

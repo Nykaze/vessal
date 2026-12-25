@@ -124,11 +124,22 @@ O container `vessal-backup` roda todo dia às **03:30 UTC (00:30 BRT)**, salva o
   ```bash
   node --test tests/engine.test.mjs
   ```
-- Build Android release local (Windows PowerShell):
+- Build Android release local (Windows PowerShell) — **comando único de release**:
   ```powershell
-  $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot"
-  $env:ANDROID_HOME = "C:\Users\gabs\AppData\Local\Android\Sdk"
-  $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-  cd android
-  .\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+  npm run release:android -- patch --notes "Resumo do que mudou"
   ```
+  *(Também aceita `minor`, `major`, `1.2.0` explícito, `--keep-version` para recompilar a versão atual e `--no-build` para só atualizar os números.)*
+  O script valida a keystore local, sobe `versionName` e `versionCode` em todos os arquivos (`package.json`, `app.json`, `android/app/build.gradle`, `strings.xml` e `src/config/appVersion.ts`), roda `npx tsc --noEmit`, gera o APK assinado `releases/vessal-vX.Y.Z-buildN.apk` (fora do Git) e registra a build no `HANDOFF.md`.
+
+### Aviso importante sobre a keystore (assinatura do APK)
+A chave que assina os APKs do Vessal fica em:
+```text
+C:\Users\gabs\.android\vessal-local.keystore
+```
+**Se você perder essa keystore, nenhum testador consegue atualizar o app por cima.** O Android bloqueia a instalação de um APK com assinatura diferente e obriga todo mundo a desinstalar o app (apagando sessão e cache local) para instalar de novo.
+
+**Onde guardar backup (fora do Git, nunca commitar):**
+1. Uma cópia na sua **nuvem privada** com senha forte e autenticação em 2 fatores (ex.: Google Drive / 1Password / Bitwarden).
+2. Uma cópia em **pendrive** guardado ou na pasta segura `/home/umbrel/vessal-backups/` do home lab.
+
+*(A pasta `releases/` e qualquer `*.keystore` estão no `.gitignore`.)*
