@@ -37,11 +37,7 @@ import { AssetImage } from '../common/AssetImage';
 import { ItemEditorModal } from './ItemEditorModal';
 import { Badge, Button, Card } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
-
-function formatNum(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace('.', ',');
-}
+import { formatCountPt, formatNumPt, formatUnitLabelPt } from '../../utils/pluralize';
 
 export function CharacterInventoryCard({
   campaign,
@@ -192,7 +188,7 @@ export function CharacterInventoryCard({
         <View style={styles.titleRow}>
           <Package size={18} color={colors.accentPrimary} />
           <Text style={styles.title}>Inventário</Text>
-          <Badge label={String(items.length)} tone="neutral" />
+          <Badge label={formatCountPt(items.length, 'item', 'itens')} tone="neutral" />
         </View>
         {canEditCharacter ? (
           <Button
@@ -212,8 +208,8 @@ export function CharacterInventoryCard({
           <Text style={styles.loadLabel}>{weightLabel}</Text>
           <Text style={[styles.loadValue, isOverloaded && styles.loadValueDanger]}>
             {hasCapacity
-              ? `${formatNum(usedLoad)} / ${formatNum(capacity)} ${weightLabel}`
-              : `${formatNum(usedLoad)} ${weightLabel}`}
+              ? `${formatNumPt(usedLoad)} / ${formatNumPt(capacity)} ${formatUnitLabelPt(capacity, weightLabel)}`
+              : `${formatNumPt(usedLoad)} ${formatUnitLabelPt(usedLoad, weightLabel)}`}
           </Text>
         </View>
         {hasCapacity ? (
@@ -233,7 +229,7 @@ export function CharacterInventoryCard({
         <View style={styles.overloadBanner} accessibilityRole="alert">
           <AlertTriangle size={18} color={colors.dangerText} />
           <Text style={styles.overloadText}>
-            {`${overloadLabel}: ${formatNum(usedLoad)} / ${formatNum(capacity)} ${weightLabel}`}
+            {`${overloadLabel}: ${formatNumPt(usedLoad)} / ${formatNumPt(capacity)} ${formatUnitLabelPt(capacity, weightLabel)}`}
           </Text>
         </View>
       ) : null}
@@ -250,7 +246,7 @@ export function CharacterInventoryCard({
                 style={[styles.catChip, exceeded && styles.catChipDanger]}
               >
                 <Text style={[styles.catChipText, exceeded && styles.catChipTextDanger]}>
-                  {`Cat. ${entry.category}: ${formatNum(count)}/${formatNum(limit)}`}
+                  {`Cat. ${entry.category}: ${formatNumPt(count)}/${formatNumPt(limit)}`}
                 </Text>
               </View>
             );
@@ -290,7 +286,7 @@ export function CharacterInventoryCard({
                     <View style={styles.badgeRow}>
                       {it.category ? <Badge label={`Cat. ${it.category}`} tone="neutral" /> : null}
                       <Badge
-                        label={`${formatNum(it.quantity)} × ${formatNum(it.weight)} = ${formatNum(totalWeight)} ${weightLabel.toLowerCase()}`}
+                        label={`${formatNumPt(it.quantity)} × ${formatNumPt(it.weight)} = ${formatNumPt(totalWeight)} ${formatUnitLabelPt(totalWeight, weightLabel).toLowerCase()}`}
                         tone="accent"
                       />
                       {it.visibility === 'gm_only' ? (
@@ -314,7 +310,7 @@ export function CharacterInventoryCard({
                       >
                         <Minus size={14} color={colors.textPrimary} />
                       </Pressable>
-                      <Text style={styles.stepValue}>{formatNum(it.quantity)}</Text>
+                      <Text style={styles.stepValue}>{formatNumPt(it.quantity)}</Text>
                       <Pressable
                         onPress={() => handleStepQty(it, 1)}
                         style={styles.stepBtn}

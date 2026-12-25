@@ -164,9 +164,10 @@ export function DiceDrawer({
                   </View>
                   <Text style={styles.rollDetail}>
                     {item.character_name ? `${item.character_name} · ` : ''}
-                    {(item.rolls_json ?? [])
-                      .map((r) => `[${r.kept.join(', ')}]`)
-                      .join(' + ') || item.resolved_expression}
+                    {item.resolved_expression ||
+                      (item.rolls_json ?? [])
+                        .map((r) => `${r.sides ? `d${r.sides}` : 'dado'}: [${r.kept.join(', ')}]`)
+                        .join(' · ')}
                   </Text>
                 </View>
                 <Text style={styles.rollTotal}>{item.total}</Text>

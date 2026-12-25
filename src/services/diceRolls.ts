@@ -8,6 +8,8 @@ export async function recordDiceRoll(payload: {
   characterId?: string | null;
   characterName?: string | null;
   result: DiceRollResult;
+  displayLabel?: string;
+  displayDetail?: string;
   gmOnly?: boolean;
 }): Promise<{ data: DiceRollRecord | null; error: string | null }> {
   const { data, error } = await supabase
@@ -17,8 +19,8 @@ export async function recordDiceRoll(payload: {
       user_id: payload.userId,
       character_id: payload.characterId ?? null,
       character_name: payload.characterName ?? null,
-      expression: payload.result.expression,
-      resolved_expression: payload.result.resolvedExpression,
+      expression: payload.displayLabel || payload.result.expression,
+      resolved_expression: payload.displayDetail || payload.result.resolvedExpression,
       rolls_json: payload.result.rolls,
       total: payload.result.total,
       gm_only: Boolean(payload.gmOnly),

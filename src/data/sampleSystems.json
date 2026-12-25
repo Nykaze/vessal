@@ -274,7 +274,7 @@
               "type": "record_list",
               "columns": [
                 { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Ex.: Arma principal" },
-                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: dpool(forca, 20) + luta" },
+                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: 1d20 + 5" },
                 { "id": "dano", "label": "Dano", "type": "roll", "placeholder": "Ex.: 1d8 + forca" },
                 { "id": "critico", "label": "Crítico", "type": "text", "placeholder": "Ex.: 19/x2" },
                 { "id": "alcance", "label": "Alcance", "type": "text", "placeholder": "Ex.: Corpo a corpo" },
@@ -385,7 +385,7 @@
               "type": "record_list",
               "columns": [
                 { "id": "nome", "label": "Nome", "type": "text", "placeholder": "Ex.: Investida" },
-                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: 2d20kh1 + 5" },
+                { "id": "teste", "label": "Teste", "type": "roll", "placeholder": "Ex.: 1d20 + 5" },
                 { "id": "dano", "label": "Dano", "type": "roll", "placeholder": "Ex.: 2d6 + 2" },
                 { "id": "critico", "label": "Crítico", "type": "text", "placeholder": "Ex.: 20/x2" },
                 { "id": "alcance", "label": "Alcance", "type": "text", "placeholder": "Ex.: Curto" },

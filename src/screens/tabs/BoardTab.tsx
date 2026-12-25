@@ -78,6 +78,7 @@ import {
   updateSceneElement,
 } from '../../services/scenes';
 import { simplifyPolygon, type Point2D } from '../../engine/visibility';
+import { formatCountPt } from '../../utils/pluralize';
 import {
   createSceneWall,
   deleteSceneWall,
@@ -1281,7 +1282,7 @@ export function BoardTab({
                     : 'Toque para iniciar parede'
                   : tool === 'light'
                     ? 'Toque para posicionar luz'
-                    : `${elements.length} itens · ${walls.length} paredes${isGm ? ' · GM' : ''}`
+                    : `${formatCountPt(elements.length, 'item', 'itens')} · ${formatCountPt(walls.length, 'parede', 'paredes')}${isGm ? ' · GM' : ''}`
             }
             tone={syncNotice ? 'player' : isGm ? 'gm' : 'neutral'}
           />

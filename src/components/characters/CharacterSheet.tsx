@@ -9,9 +9,12 @@ import {
   View,
 } from 'react-native';
 import {
+  ChevronDown,
+  ChevronUp,
   Dices,
   Eye,
   EyeOff,
+  Info,
   Minus,
   Plus,
   Save,
@@ -28,6 +31,13 @@ import {
   SystemField,
 } from '../../types/domain';
 import { evaluateSystemValues, isBarValue, isSectionApplicable } from '../../engine/formula';
+import {
+  buildFieldLabelMap,
+  explainFormulaHuman,
+  explainRollExpressionHuman,
+  formatRollHuman,
+  humanizeIdentifier,
+} from '../../engine/formulaExplain';
 import { rollDiceExpression, DiceRollResult } from '../../engine/dice';
 import {
   deleteCharacter,
@@ -81,9 +91,18 @@ export function CharacterSheet({
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [lastRoll, setLastRoll] = useState<DiceRollResult | null>(null);
+  const [lastRoll, setLastRoll] = useState<{
+    result: DiceRollResult;
+    label: string;
+    detail: string;
+  } | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({});
   const [skillQueries, setSkillQueries] = useState<Record<string, string>>({});
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const canEdit = isGm || (character.owner_id === currentUserId && character.type === 'pc');
 
@@ -108,12 +127,18 @@ export function CharacterSheet({
     setFeedback(null);
     setError(null);
     setLastRoll(null);
+    setExpandedIds({});
   }, [character.id]);
 
   const evaluated = useMemo(() => {
     if (!system) return { scope: {}, computed: {}, barMax: {}, errors: {} };
     return evaluateSystemValues(system.schema_json, values, character.type);
   }, [system, values, character.type]);
+
+  const fieldLabels = useMemo(() => {
+    if (!system) return {};
+    return buildFieldLabelMap(system.schema_json, character.type);
+  }, [system, character.type]);
 
   const setFieldValue = (fieldId: string, val: unknown) => {
     setValues((prev) => ({ ...prev, [fieldId]: val }));
@@ -178,16 +203,28 @@ export function CharacterSheet({
     }
   };
 
-  const handleRoll = async (expr: string) => {
+  const handleRoll = async (
+    expr: string,
+    displayLabel: string,
+    extraModifierParts?: string[]
+  ) => {
     try {
       const result = rollDiceExpression(expr, evaluated.scope);
-      setLastRoll(result);
+      const detail = formatRollHuman(
+        result,
+        evaluated.scope,
+        fieldLabels,
+        extraModifierParts
+      );
+      setLastRoll({ result, label: displayLabel, detail });
       await recordDiceRoll({
         campaignId: character.campaign_id,
         userId: currentUserId,
         characterId: character.id,
         characterName: name,
         result,
+        displayLabel,
+        displayDetail: detail,
         gmOnly: isGm && character.visibility === 'gm_only',
       });
       onRolled?.(result);
@@ -202,27 +239,120 @@ export function CharacterSheet({
     else onDeleted(character.id);
   };
 
-  const renderField = (field: SystemField) => {
+  const renderField = (field: SystemField, compact = false) => {
     const raw = values[field.id] ?? field.defaultValue;
 
     if (field.type === 'number') {
       const num = Number(raw ?? 0);
+      const rollExplainOpen = Boolean(expandedIds[`roll_${field.id}`]);
+      const rollHelpText =
+        field.rollExpression && rollExplainOpen
+          ? explainRollExpressionHuman(field.rollExpression, evaluated.scope, fieldLabels)
+          : null;
+
+      if (compact) {
+        return (
+          <View key={field.id} style={styles.attrCompactCard}>
+            {field.rollExpression ? (
+              <Pressable
+                onPress={() => toggleExpanded(`roll_${field.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`Como funciona ${field.label}`}
+                style={styles.attrCompactHeader}
+              >
+                <Text style={styles.attrCompactLabel} numberOfLines={1}>
+                  {field.label}
+                </Text>
+                <Info size={13} color={rollExplainOpen ? colors.accentPrimary : colors.textMuted} />
+              </Pressable>
+            ) : (
+              <Text style={styles.attrCompactLabel} numberOfLines={1}>
+                {field.label}
+              </Text>
+            )}
+
+            <View style={styles.attrCompactStepper}>
+              <Pressable
+                disabled={!canEdit}
+                onPress={() => setFieldValue(field.id, num - 1)}
+                style={styles.attrCompactBtn}
+                accessibilityLabel={`Diminuir ${field.label}`}
+              >
+                <Minus size={16} color={colors.textPrimary} />
+              </Pressable>
+              <TextInput
+                editable={canEdit}
+                keyboardType="numeric"
+                value={String(num)}
+                onChangeText={(t) => {
+                  const parsed = Number.parseFloat(t.replace(',', '.'));
+                  setFieldValue(field.id, Number.isFinite(parsed) ? parsed : 0);
+                }}
+                accessibilityLabel={field.label}
+                style={styles.attrCompactValue}
+              />
+              <Pressable
+                disabled={!canEdit}
+                onPress={() => setFieldValue(field.id, num + 1)}
+                style={styles.attrCompactBtn}
+                accessibilityLabel={`Aumentar ${field.label}`}
+              >
+                <Plus size={16} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+
+            {field.rollExpression ? (
+              <Pressable
+                onPress={() => handleRoll(field.rollExpression!, field.label)}
+                accessibilityRole="button"
+                accessibilityLabel={`Rolar ${field.label}`}
+                style={styles.attrCompactRollBtn}
+              >
+                <Dices size={14} color={colors.gmBadgeText} />
+                <Text style={styles.attrCompactRollText}>Rolar</Text>
+              </Pressable>
+            ) : null}
+
+            {rollHelpText ? (
+              <Text style={styles.explainText}>{rollHelpText}</Text>
+            ) : null}
+          </View>
+        );
+      }
+
       return (
         <View key={field.id} style={styles.fieldCard}>
           <View style={styles.fieldHeaderRow}>
-            <Text style={styles.fieldLabel}>{field.label}</Text>
             {field.rollExpression ? (
               <Pressable
-                onPress={() => handleRoll(field.rollExpression!)}
+                onPress={() => toggleExpanded(`roll_${field.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`Como funciona ${field.label}`}
+                style={styles.labelInfoRow}
+              >
+                <Text style={styles.fieldLabel}>{field.label}</Text>
+                <Info size={14} color={rollExplainOpen ? colors.accentPrimary : colors.textMuted} />
+              </Pressable>
+            ) : (
+              <Text style={styles.fieldLabel}>{field.label}</Text>
+            )}
+            {field.rollExpression ? (
+              <Pressable
+                onPress={() => handleRoll(field.rollExpression!, field.label)}
                 accessibilityRole="button"
                 accessibilityLabel={`Rolar ${field.label}`}
                 style={styles.rollChip}
               >
                 <Dices size={14} color={colors.accentPrimary} />
-                <Text style={styles.rollChipText}>{field.rollExpression}</Text>
+                <Text style={styles.rollChipText}>Rolar</Text>
               </Pressable>
             ) : null}
           </View>
+          {rollHelpText ? (
+            <View style={styles.explainBox}>
+              <Text style={styles.explainText}>{rollHelpText}</Text>
+            </View>
+          ) : null}
           <View style={styles.stepperRow}>
             <Pressable
               disabled={!canEdit}
@@ -261,15 +391,40 @@ export function CharacterSheet({
         : { current: 0, max: 10 };
       const maxVal = field.maxFormula ? (evaluated.barMax[field.id] ?? bar.max) : bar.max;
       const pct = maxVal > 0 ? Math.max(0, Math.min(100, (bar.current / maxVal) * 100)) : 0;
+      const maxOpen = Boolean(expandedIds[`barmax_${field.id}`]);
 
       return (
         <View key={field.id} style={styles.fieldCard}>
-          <View style={styles.fieldHeaderRow}>
-            <Text style={styles.fieldLabel}>{field.label}</Text>
-            <Text style={styles.barNumbers}>
-              {bar.current} / {maxVal}
-            </Text>
-          </View>
+          {field.maxFormula ? (
+            <Pressable
+              onPress={() => toggleExpanded(`barmax_${field.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Como é calculado o máximo de ${field.label}`}
+              style={styles.fieldHeaderRow}
+            >
+              <View style={styles.labelInfoRow}>
+                <Text style={styles.fieldLabel}>{field.label}</Text>
+                <Info size={14} color={maxOpen ? colors.accentPrimary : colors.textMuted} />
+              </View>
+              <Text style={styles.barNumbers}>
+                {bar.current} / {maxVal}
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={styles.fieldHeaderRow}>
+              <Text style={styles.fieldLabel}>{field.label}</Text>
+              <Text style={styles.barNumbers}>
+                {bar.current} / {maxVal}
+              </Text>
+            </View>
+          )}
+          {field.maxFormula && maxOpen ? (
+            <View style={styles.explainBox}>
+              <Text style={styles.explainText}>
+                {`Máximo ${maxVal}: ${explainFormulaHuman(field.maxFormula, evaluated.scope, fieldLabels).summary}`}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.barTrack}>
             <View style={[styles.barFill, { width: `${pct}%` }]} />
           </View>
@@ -334,27 +489,53 @@ export function CharacterSheet({
     if (field.type === 'computed') {
       const val = evaluated.computed[field.id] ?? 0;
       const err = evaluated.errors[field.id];
+      const isOpen = Boolean(expandedIds[field.id]);
+      const explanation = isOpen
+        ? explainFormulaHuman(field.formula ?? '', evaluated.scope, fieldLabels).summary
+        : null;
+
       return (
-        <View key={field.id} style={[styles.fieldCard, styles.computedCard]}>
+        <Pressable
+          key={field.id}
+          onPress={() => toggleExpanded(field.id)}
+          accessibilityRole="button"
+          accessibilityLabel={field.label}
+          style={[styles.fieldCard, styles.computedCard]}
+        >
           <View style={styles.fieldHeaderRow}>
-            <View>
+            <View style={styles.labelInfoRow}>
               <Text style={styles.fieldLabel}>{field.label}</Text>
-              <Text style={styles.monoTiny}>{field.formula}</Text>
+              {isOpen ? (
+                <ChevronUp size={16} color={colors.playerBadgeText} />
+              ) : (
+                <ChevronDown size={16} color={colors.textMuted} />
+              )}
             </View>
             <View style={styles.computedRight}>
               <Text style={styles.computedValue}>{val}</Text>
               {field.rollExpression ? (
                 <Pressable
-                  onPress={() => handleRoll(field.rollExpression!)}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleRoll(field.rollExpression!, field.label);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Rolar ${field.label}`}
                   style={styles.rollChip}
                 >
                   <Dices size={14} color={colors.accentPrimary} />
+                  <Text style={styles.rollChipText}>Rolar</Text>
                 </Pressable>
               ) : null}
             </View>
           </View>
+          {isOpen && explanation ? (
+            <View style={styles.explainBox}>
+              <Text style={styles.explainText}>{explanation}</Text>
+            </View>
+          ) : null}
           {err ? <Text style={styles.errorText}>{err}</Text> : null}
-        </View>
+        </Pressable>
       );
     }
 
@@ -484,10 +665,21 @@ export function CharacterSheet({
             const training = Number(entry.training) || 0;
             const other = Number(entry.other) || 0;
             const totalBonus = training + other;
-            const attrShort = sk.attribute.slice(0, 3).toUpperCase();
+            const attrLabel = humanizeIdentifier(sk.attribute, fieldLabels);
+            const attrShort = attrLabel.slice(0, 3).toUpperCase();
             const expr = rollTpl
               .replace(/\{attr\}/g, sk.attribute)
               .replace(/\bbonus\b/g, String(totalBonus));
+            const skillOpen = Boolean(expandedIds[`skill_${sk.id}`]);
+            const extraSkillParts: string[] = [];
+            if (training !== 0 || other !== 0) {
+              if (training !== 0) {
+                extraSkillParts.push(`${training > 0 ? '+' : '−'}${Math.abs(training)} de treinamento`);
+              }
+              if (other !== 0) {
+                extraSkillParts.push(`${other > 0 ? '+' : '−'}${Math.abs(other)} de outros`);
+              }
+            }
 
             const updateEntry = (patch: Partial<SkillEntryValue>) => {
               setFieldValue(field.id, {
@@ -499,19 +691,27 @@ export function CharacterSheet({
             return (
               <View key={sk.id} style={styles.skillRow}>
                 <View style={styles.skillTopRow}>
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={styles.skillName}>{sk.label}</Text>
+                  <Pressable
+                    onPress={() => toggleExpanded(`skill_${sk.id}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Como funciona ${sk.label}`}
+                    style={{ flex: 1, gap: 3 }}
+                  >
+                    <View style={styles.labelInfoRow}>
+                      <Text style={styles.skillName}>{sk.label}</Text>
+                      <Info size={13} color={skillOpen ? colors.accentPrimary : colors.textMuted} />
+                    </View>
                     <View style={styles.skillTags}>
                       <Badge label={attrShort} tone="neutral" />
                       {sk.trainedOnly ? <Badge label="Treinada" tone="accent" /> : null}
                       {sk.loadPenalty ? <Badge label="Carga" tone="gm" /> : null}
                     </View>
-                  </View>
+                  </Pressable>
                   <Text style={styles.skillBonus}>
                     {totalBonus >= 0 ? `+${totalBonus}` : String(totalBonus)}
                   </Text>
                   <Pressable
-                    onPress={() => handleRoll(expr)}
+                    onPress={() => handleRoll(expr, sk.label, extraSkillParts)}
                     accessibilityRole="button"
                     accessibilityLabel={`Rolar ${sk.label}`}
                     style={styles.skillRollBtn}
@@ -520,6 +720,19 @@ export function CharacterSheet({
                     <Text style={styles.skillRollText}>Rolar</Text>
                   </Pressable>
                 </View>
+
+                {skillOpen ? (
+                  <View style={styles.explainBox}>
+                    <Text style={styles.explainText}>
+                      {explainRollExpressionHuman(
+                        expr,
+                        evaluated.scope,
+                        fieldLabels,
+                        extraSkillParts.length > 0 ? extraSkillParts : ['+0 de treinamento']
+                      )}
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View style={styles.skillControlsRow}>
                   <View style={styles.trainingGroup}>
@@ -633,6 +846,8 @@ export function CharacterSheet({
                   }
                   if (col.type === 'roll') {
                     const expr = String(val ?? '').trim();
+                    const recName =
+                      String(rec[columns[0]?.id ?? 'nome'] ?? '').trim() || `Registro ${idx + 1}`;
                     return (
                       <View key={col.id} style={styles.recordRollRow}>
                         <View style={{ flex: 1 }}>
@@ -647,7 +862,7 @@ export function CharacterSheet({
                         </View>
                         {expr ? (
                           <Pressable
-                            onPress={() => handleRoll(expr)}
+                            onPress={() => handleRoll(expr, `${recName} · ${col.label}`)}
                             style={styles.recordRollBtn}
                             accessibilityLabel={`Rolar ${col.label}`}
                           >
@@ -736,11 +951,11 @@ export function CharacterSheet({
         <View style={styles.stickyRollWrap}>
           <Card style={styles.rollResultCard}>
             <View style={styles.fieldHeaderRow}>
-              <Text style={styles.rollExprText} numberOfLines={1}>
-                {lastRoll.expression}
+              <Text style={styles.rollLabelText} numberOfLines={1}>
+                {lastRoll.label}
               </Text>
               <View style={styles.rollHeaderRight}>
-                <Text style={styles.rollTotal}>{lastRoll.total}</Text>
+                <Text style={styles.rollTotal}>{lastRoll.result.total}</Text>
                 <Pressable
                   onPress={() => setLastRoll(null)}
                   accessibilityRole="button"
@@ -751,11 +966,7 @@ export function CharacterSheet({
                 </Pressable>
               </View>
             </View>
-            <Text style={styles.caption}>
-              {lastRoll.rolls
-                .map((r) => `${r.term}: [${r.kept.join(', ')}]`)
-                .join('  ·  ') || lastRoll.resolvedExpression}
-            </Text>
+            <Text style={styles.caption}>{lastRoll.detail}</Text>
           </Card>
         </View>
       ) : null}
@@ -869,7 +1080,7 @@ export function CharacterSheet({
                 {presets.map((preset) => (
                   <Pressable
                     key={preset.id}
-                    onPress={() => handleRoll(preset.expression)}
+                    onPress={() => handleRoll(preset.expression, preset.label)}
                     style={styles.presetBtn}
                   >
                     <Dices size={15} color={colors.accentPrimary} />
@@ -930,7 +1141,7 @@ export function CharacterSheet({
                       <View style={styles.attrGrid}>
                         {section.fields.map((field) => (
                           <View key={field.id} style={styles.attrGridCell}>
-                            {renderField(field)}
+                            {renderField(field, true)}
                           </View>
                         ))}
                       </View>
@@ -945,7 +1156,7 @@ export function CharacterSheet({
                   >
                     <Text style={styles.sectionTitle}>{section.title}</Text>
                     <View style={styles.fieldsWrap}>
-                      {section.fields.map(renderField)}
+                      {section.fields.map((f) => renderField(f, false))}
                     </View>
                   </Card>
                 );
@@ -1081,10 +1292,95 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   computedValue: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700',
     color: colors.playerBadgeText,
     fontVariant: ['tabular-nums'],
+  },
+  labelInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  explainBox: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    marginTop: 2,
+  },
+  explainText: {
+    ...type.caption,
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+  attrCompactCard: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  attrCompactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  attrCompactLabel: {
+    ...type.bodyStrong,
+    color: colors.textPrimary,
+    flexShrink: 1,
+  },
+  attrCompactStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  attrCompactBtn: {
+    width: 38,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attrCompactValue: {
+    flex: 1,
+    minWidth: 44,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    textAlign: 'center',
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 0,
+  },
+  attrCompactRollBtn: {
+    minHeight: 38,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.gmBorder,
+    backgroundColor: colors.gmBadgeBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  attrCompactRollText: {
+    ...type.caption,
+    fontWeight: '700',
+    color: colors.gmBadgeText,
   },
   barNumbers: {
     ...type.bodyStrong,
@@ -1142,8 +1438,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gmBadgeBg,
   },
   rollChipText: {
-    fontFamily: 'monospace',
-    fontSize: 12,
+    ...type.caption,
+    fontWeight: '700',
     color: colors.gmBadgeText,
   },
   presetBtn: {
@@ -1186,9 +1482,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rollExprText: {
-    fontFamily: 'monospace',
-    fontSize: 13,
+  rollLabelText: {
+    ...type.bodyStrong,
     color: colors.gmBadgeText,
     flex: 1,
   },

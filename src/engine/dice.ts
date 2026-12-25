@@ -12,6 +12,8 @@ import { evaluateFormula, type FormulaScope } from './formula.ts';
 export interface DiceTermResult {
   term: string;
   sides: number;
+  all?: number[];
+  keepMode?: 'kh' | 'kl';
   kept: number[];
   dropped: number[];
   subtotal: number;
@@ -68,7 +70,16 @@ function rollSinglePool(
   }
 
   const subtotal = kept.reduce((acc, n) => acc + n, 0);
-  return { term: label, sides, kept, dropped, subtotal };
+  const normalizedKeep = keepMode ? (keepMode.toLowerCase() as 'kh' | 'kl') : undefined;
+  return {
+    term: label,
+    sides,
+    all: [...values],
+    keepMode: normalizedKeep,
+    kept,
+    dropped,
+    subtotal,
+  };
 }
 
 function expandDpoolCalls(

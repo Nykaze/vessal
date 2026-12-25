@@ -41,6 +41,7 @@ import { AssetImage } from '../../components/common/AssetImage';
 import { ItemEditorModal } from '../../components/items/ItemEditorModal';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
+import { formatNumPt, formatUnitLabelPt } from '../../utils/pluralize';
 
 export function ItemsTab({
   campaign,
@@ -270,7 +271,7 @@ export function ItemsTab({
                   <View style={styles.badgeRow}>
                     {item.category ? <Badge label={item.category} tone="neutral" /> : null}
                     <Badge label={`Qtd ${item.quantity}`} tone="accent" />
-                    <Badge label={`${totalWeight} ${weightLabel.toLowerCase()}`} tone="neutral" />
+                    <Badge label={`${formatNumPt(totalWeight)} ${formatUnitLabelPt(totalWeight, weightLabel).toLowerCase()}`} tone="neutral" />
                     {owner ? <Badge label={owner.name} tone="player" /> : <Badge label="Sem dono" tone="neutral" />}
                     {item.visibility === 'gm_only' ? (
                       <Badge label="Só GM" tone="gm" icon={<EyeOff size={11} color={colors.gmBadgeText} />} />
