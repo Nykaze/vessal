@@ -57,6 +57,21 @@ await esbuild.build({
   logLevel: 'warning',
 });
 
+mkdirSync(join(distDir, 'admin'), { recursive: true });
+await esbuild.build({
+  entryPoints: [join(root, 'src', 'admin.ts')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: ['es2020'],
+  outfile: join(distDir, 'admin', 'admin.js'),
+  define: {
+    '__VESSAL_SUPABASE_URL__': JSON.stringify(supabaseUrl),
+    '__VESSAL_SUPABASE_ANON_KEY__': JSON.stringify(supabaseAnonKey),
+  },
+  logLevel: 'warning',
+});
+
 cpSync(publicDir, distDir, { recursive: true });
 const faviconSrc = resolve(root, '..', 'assets', 'favicon.png');
 if (existsSync(faviconSrc)) {
