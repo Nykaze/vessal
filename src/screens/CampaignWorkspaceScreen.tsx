@@ -20,6 +20,11 @@ import { MembersModal } from '../components/campaigns/MembersModal';
 import { CharactersTab } from './tabs/CharactersTab';
 import { SystemTab } from './tabs/SystemTab';
 import { NotesTab } from './tabs/NotesTab';
+import { AssetImage } from '../components/common/AssetImage';
+import { pickAndUploadImage } from '../services/media';
+import { forceUpdateCharacter } from '../services/characters';
+import { Camera, Skull, User as UserIcon } from 'lucide-react-native';
+import { Pressable as RNPressable, Alert } from 'react-native';
 import { Badge, Button, EmptyState, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
@@ -83,6 +88,89 @@ export function CampaignWorkspaceScreen({
           system={system}
           currentUserId={user?.id ?? ''}
           isGm={isGm}
+          renderAvatar={(char) => (
+            <AssetImage
+              assetId={char.avatar_asset_id}
+              thumb
+              style={{ width: 44, height: 44, borderRadius: radius.md }}
+              fallback={
+                char.type === 'monster' ? (
+                  <Skull size={18} color={colors.gmBadgeText} />
+                ) : char.type === 'npc' ? (
+                  <UserIcon size={18} color={colors.gmBadgeText} />
+                ) : (
+                  <Shield size={18} color={colors.playerBadgeText} />
+                )
+              }
+            />
+          )}
+          renderSheetAvatar={(char, onUpdated) => {
+            const canEditPhoto = isGm || (char.owner_id === user?.id && char.type === 'pc');
+            const handlePick = async () => {
+              if (!canEditPhoto || !user) return;
+              const up = await pickAndUploadImage({
+                ownerId: user.id,
+                campaignId: campaign.id,
+                kind: 'character',
+                visibility: char.visibility,
+              });
+              if (up.error) {
+                Alert.alert('Erro na imagem', up.error);
+                return;
+              }
+              if (!up.asset) return;
+              const updated = await forceUpdateCharacter(char.id, {
+                avatar_asset_id: up.asset.id,
+              });
+              if (updated.data) onUpdated(updated.data);
+            };
+            return (
+              <RNPressable
+                onPress={handlePick}
+                disabled={!canEditPhoto}
+                accessibilityRole="button"
+                accessibilityLabel="Trocar retrato da ficha"
+                style={{ marginTop: 22, position: 'relative' }}
+              >
+                <AssetImage
+                  assetId={char.avatar_asset_id}
+                  style={{
+                    width: 64,
+                    height: 64,
+                    borderRadius: radius.md,
+                    borderWidth: 1,
+                    borderColor: colors.borderStrong,
+                  }}
+                  fallback={
+                    char.type === 'monster' ? (
+                      <Skull size={24} color={colors.gmBadgeText} />
+                    ) : (
+                      <UserIcon size={24} color={colors.textSecondary} />
+                    )
+                  }
+                />
+                {canEditPhoto ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      right: -4,
+                      bottom: -4,
+                      width: 24,
+                      height: 24,
+                      borderRadius: radius.pill,
+                      backgroundColor: colors.accentPrimary,
+                      borderWidth: 2,
+                      borderColor: colors.bgSurface,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Camera size={12} color={colors.textOnAccent} />
+                  </View>
+                ) : null}
+              </RNPressable>
+            );
+          }}
         />
       );
     }

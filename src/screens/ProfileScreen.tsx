@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link2, LogOut, Save, User as UserIcon } from 'lucide-react-native';
+import { Camera, Link2, LogOut, Save, User as UserIcon } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import {
   SOCIAL_PROVIDERS,
   SocialProvider,
   getLinkedProviders,
   linkProvider,
+  updateProfileAvatar,
   updateProfileName,
 } from '../lib/auth';
+import { pickAndUploadImage } from '../services/media';
+import { AssetImage } from '../components/common/AssetImage';
 import { Badge, Button, Card, Input, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
 
@@ -17,11 +20,42 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
   const { user, profile, setProfile, signOut, refreshProfile } = useAuth();
   const [name, setName] = useState(profile?.display_name ?? '');
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [linkingProvider, setLinkingProvider] = useState<SocialProvider | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const linkedProviders = getLinkedProviders(user);
+
+  const handlePickAvatar = async () => {
+    if (!user) return;
+    setUploading(true);
+    setError(null);
+    setFeedback(null);
+    const up = await pickAndUploadImage({
+      ownerId: user.id,
+      campaignId: null,
+      kind: 'avatar',
+      visibility: 'owner',
+    });
+    if (up.error) {
+      setUploading(false);
+      setError(up.error);
+      return;
+    }
+    if (!up.asset) {
+      setUploading(false);
+      return;
+    }
+    const res = await updateProfileAvatar(user.id, up.asset.id);
+    setUploading(false);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    if (res.data) setProfile(res.data);
+    setFeedback('Foto de perfil atualizada.');
+  };
 
   const handleSaveName = async () => {
     if (!user) return;
@@ -58,20 +92,39 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
       <ScrollView contentContainerStyle={styles.content}>
         <Card style={styles.identityCard}>
           <View style={styles.avatarRow}>
-            {profile?.avatar_url ? (
-              <Image
-                source={{ uri: profile.avatar_url }}
-                style={styles.avatar}
-                accessibilityLabel="Foto de perfil"
-              />
-            ) : (
-              <View style={styles.avatarFallback}>
-                <UserIcon size={28} color={colors.textSecondary} />
+            <Pressable
+              onPress={handlePickAvatar}
+              disabled={uploading}
+              accessibilityRole="button"
+              accessibilityLabel="Alterar foto de perfil"
+              style={styles.avatarWrap}
+            >
+              {profile?.avatar_asset_id ? (
+                <AssetImage
+                  assetId={profile.avatar_asset_id}
+                  thumb
+                  style={styles.avatar}
+                  fallback={<UserIcon size={28} color={colors.textSecondary} />}
+                />
+              ) : profile?.avatar_url ? (
+                <Image
+                  source={{ uri: profile.avatar_url }}
+                  style={styles.avatar}
+                  accessibilityLabel="Foto de perfil"
+                />
+              ) : (
+                <View style={styles.avatarFallback}>
+                  <UserIcon size={28} color={colors.textSecondary} />
+                </View>
+              )}
+              <View style={styles.cameraPill}>
+                <Camera size={12} color={colors.textOnAccent} />
               </View>
-            )}
+            </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={styles.displayName}>{profile?.display_name ?? 'Aventureiro'}</Text>
               <Text style={styles.email}>{user?.email ?? 'E-mail gerenciado pelo provedor'}</Text>
+              {uploading ? <Text style={styles.providerHint}>Comprimindo e enviando...</Text> : null}
             </View>
           </View>
 
@@ -158,6 +211,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  cameraPill: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentPrimary,
+    borderWidth: 2,
+    borderColor: colors.bgSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatar: {
     width: 64,
