@@ -3,20 +3,28 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookOpen,
-  Compass,
+  Camera,
   Crown,
+  Dices,
   FileText,
+  ListOrdered,
   Map as MapIcon,
+  Settings2,
   Shield,
+  Skull,
   SlidersHorizontal,
+  User as UserIcon,
   Users,
 } from 'lucide-react-native';
-import { Campaign, CampaignWithRole, RpgSystem } from '../types/domain';
+import { Campaign, CampaignModules, CampaignWithRole, RpgSystem } from '../types/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { getCampaignById } from '../services/campaigns';
+import { getCampaignById, updateCampaignModules } from '../services/campaigns';
 import { getSystemById } from '../services/systems';
 import { MembersModal } from '../components/campaigns/MembersModal';
+import { DiceDrawer } from '../components/modules/DiceDrawer';
+import { InitiativeDrawer } from '../components/modules/InitiativeDrawer';
+import { ModulesSettingsModal } from '../components/modules/ModulesSettingsModal';
 import { CharactersTab } from './tabs/CharactersTab';
 import { SystemTab } from './tabs/SystemTab';
 import { NotesTab } from './tabs/NotesTab';
@@ -24,9 +32,8 @@ import { BoardTab } from './tabs/BoardTab';
 import { AssetImage } from '../components/common/AssetImage';
 import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
-import { Camera, Skull, User as UserIcon } from 'lucide-react-native';
-import { Pressable as RNPressable, Alert } from 'react-native';
-import { Badge, Button, EmptyState, ScreenHeader } from '../ui/primitives';
+import { Alert } from 'react-native';
+import { Badge, Button, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
 export type WorkspaceTab = 'sheets' | 'board' | 'notes' | 'system';
@@ -53,8 +60,18 @@ export function CampaignWorkspaceScreen({
   const [role] = useState(initialCampaign.role);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('sheets');
   const [membersOpen, setMembersOpen] = useState(false);
+  const [diceOpen, setDiceOpen] = useState(false);
+  const [initOpen, setInitOpen] = useState(false);
+  const [modulesOpen, setModulesOpen] = useState(false);
 
   const isGm = role === 'gm';
+  const modules: CampaignModules = campaign.modules ?? { dice_roller: true, initiative: true };
+
+  const handleModulesChange = async (next: CampaignModules) => {
+    setCampaign((prev) => ({ ...prev, modules: next }));
+    const res = await updateCampaignModules(campaign.id, next);
+    if (res.data) setCampaign(res.data);
+  };
 
   const refreshCampaign = useCallback(async () => {
     const fresh = await getCampaignById(campaign.id);
@@ -126,7 +143,7 @@ export function CampaignWorkspaceScreen({
               if (updated.data) onUpdated(updated.data);
             };
             return (
-              <RNPressable
+              <Pressable
                 onPress={handlePick}
                 disabled={!canEditPhoto}
                 accessibilityRole="button"
@@ -169,7 +186,7 @@ export function CampaignWorkspaceScreen({
                     <Camera size={12} color={colors.textOnAccent} />
                   </View>
                 ) : null}
-              </RNPressable>
+              </Pressable>
             );
           }}
         />
@@ -221,18 +238,38 @@ export function CampaignWorkspaceScreen({
         onBack={onBack}
         right={
           <View style={styles.headerRight}>
-            {isTablet ? (
-              <Badge
-                label={isGm ? 'Mestre' : 'Jogador'}
-                tone={isGm ? 'gm' : 'player'}
-                icon={
-                  isGm ? (
-                    <Crown size={12} color={colors.gmBadgeText} />
-                  ) : (
-                    <Shield size={12} color={colors.playerBadgeText} />
-                  )
-                }
-              />
+            {modules.dice_roller ? (
+              <Pressable
+                onPress={() => setDiceOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Dados da mesa"
+                hitSlop={4}
+                style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
+              >
+                <Dices size={iconSize.md} color={colors.accentPrimary} />
+              </Pressable>
+            ) : null}
+            {modules.initiative ? (
+              <Pressable
+                onPress={() => setInitOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Iniciativa"
+                hitSlop={4}
+                style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
+              >
+                <ListOrdered size={iconSize.md} color={colors.textPrimary} />
+              </Pressable>
+            ) : null}
+            {isGm ? (
+              <Pressable
+                onPress={() => setModulesOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Módulos da campanha"
+                hitSlop={4}
+                style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
+              >
+                <Settings2 size={iconSize.md} color={colors.textSecondary} />
+              </Pressable>
             ) : null}
             {isTablet ? (
               <Button
@@ -246,9 +283,9 @@ export function CampaignWorkspaceScreen({
                 onPress={() => setMembersOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Membros e convite"
-                hitSlop={6}
+                hitSlop={4}
                 style={({ pressed }) => [
-                  styles.compactMembersBtn,
+                  styles.compactIconBtn,
                   pressed && styles.tabPressed,
                 ]}
               >
@@ -327,6 +364,29 @@ export function CampaignWorkspaceScreen({
           setCampaign((prev) => ({ ...prev, invite_code: newCode }))
         }
       />
+
+      <DiceDrawer
+        visible={diceOpen}
+        onClose={() => setDiceOpen(false)}
+        campaign={campaign}
+        system={system}
+        currentUserId={user?.id ?? ''}
+        isGm={isGm}
+      />
+
+      <InitiativeDrawer
+        visible={initOpen}
+        onClose={() => setInitOpen(false)}
+        campaign={campaign}
+        isGm={isGm}
+      />
+
+      <ModulesSettingsModal
+        visible={modulesOpen}
+        onClose={() => setModulesOpen(false)}
+        modules={modules}
+        onChange={handleModulesChange}
+      />
     </SafeAreaView>
   );
 }
@@ -341,9 +401,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  compactMembersBtn: {
-    width: 48,
-    height: 48,
+  compactIconBtn: {
+    width: 44,
+    height: 44,
     borderRadius: radius.md,
     backgroundColor: colors.bgElevated,
     borderWidth: 1,
