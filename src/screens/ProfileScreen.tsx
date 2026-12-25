@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, Link2, LogOut, Save, User as UserIcon } from 'lucide-react-native';
+import { Camera, Link2, LogOut, MessageSquarePlus, Save, User as UserIcon } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import {
   SOCIAL_PROVIDERS,
@@ -14,9 +14,16 @@ import {
 import { pickAndUploadImage } from '../services/media';
 import { AssetImage } from '../components/common/AssetImage';
 import { Badge, Button, Card, Input, ScreenHeader } from '../ui/primitives';
+import { APP_VERSION, APP_VERSION_CODE } from '../config/appVersion';
 import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
 
-export function ProfileScreen({ onBack }: { onBack: () => void }) {
+export function ProfileScreen({
+  onBack,
+  onOpenFeedback,
+}: {
+  onBack: () => void;
+  onOpenFeedback?: () => void;
+}) {
   const { user, profile, setProfile, signOut, refreshProfile } = useAuth();
   const [name, setName] = useState(profile?.display_name ?? '');
   const [saving, setSaving] = useState(false);
@@ -180,6 +187,22 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
             })}
           </View>
         </Card>
+
+        {onOpenFeedback ? (
+          <Card style={styles.cardGap}>
+            <Text style={styles.sectionTitle}>Feedback e suporte</Text>
+            <Text style={styles.sectionDesc}>
+              Encontrou um bug, tem uma ideia ou quer mandar um elogio? Envie direto para o Gabriel com captura opcional.
+            </Text>
+            <Button
+              label="Enviar feedback"
+              variant="secondary"
+              onPress={onOpenFeedback}
+              icon={<MessageSquarePlus size={iconSize.sm} color={colors.textPrimary} />}
+            />
+            <Text style={styles.providerHint}>{`Versão instalada: v${APP_VERSION} (build ${APP_VERSION_CODE})`}</Text>
+          </Card>
+        ) : null}
 
         <Button
           label="Sair desta conta"

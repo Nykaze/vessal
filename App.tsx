@@ -8,6 +8,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { FeedbackScreen } from './src/screens/FeedbackScreen';
 import { CampaignsScreen } from './src/screens/CampaignsScreen';
 import { CampaignWorkspaceScreen } from './src/screens/CampaignWorkspaceScreen';
 import { CampaignWithRole } from './src/types/domain';
@@ -30,6 +31,7 @@ export type RootStackParamList = {
   Campaigns: undefined;
   CampaignWorkspace: { campaign: CampaignWithRole };
   Profile: undefined;
+  Feedback: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -132,7 +134,15 @@ function AppNavigator() {
           )}
         </Stack.Screen>
         <Stack.Screen name="Profile">
-          {({ navigation }) => <ProfileScreen onBack={() => navigation.goBack()} />}
+          {({ navigation }) => (
+            <ProfileScreen
+              onBack={() => navigation.goBack()}
+              onOpenFeedback={() => navigation.navigate('Feedback')}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="Feedback">
+          {({ navigation }) => <FeedbackScreen onBack={() => navigation.goBack()} />}
         </Stack.Screen>
       </Stack.Navigator>
       </NavigationContainer>
