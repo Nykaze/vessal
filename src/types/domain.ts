@@ -3,8 +3,11 @@ export type CharacterType = 'pc' | 'npc' | 'monster';
 export type CharacterVisibility = 'gm_only' | 'owner' | 'campaign';
 export type NoteScope = 'campaign' | 'gm' | 'personal';
 export type AssetKind = 'avatar' | 'character' | 'map' | 'token';
-export type SceneElementType = 'token' | 'fog_add' | 'fog_cut' | 'stroke' | 'text';
+export type SceneElementType = 'token' | 'light' | 'fog_add' | 'fog_cut' | 'stroke' | 'text';
 export type SceneLayer = 'shared' | 'gm';
+export type GridType = 'square' | 'hex_pointy' | 'hex_flat';
+export type WallType = 'wall' | 'door' | 'window' | 'secret_door' | 'terrain';
+export type DoorState = 'closed' | 'open' | 'locked' | 'secret';
 
 export interface Profile {
   id: string;
@@ -80,6 +83,7 @@ export interface Campaign {
   name: string;
   description: string;
   invite_code: string;
+  display_code?: string;
   modules: CampaignModules;
   active_scene_id: string | null;
   created_at: string;
@@ -153,12 +157,113 @@ export interface Scene {
   grid_enabled: boolean;
   grid_snap: boolean;
   grid_size: number;
+  grid_type: GridType;
+  grid_offset_x: number;
+  grid_offset_y: number;
+  grid_opacity: number;
   grid_unit_label: string;
   grid_unit_value: number;
+  ambient_darkness: number;
+  fog_enabled: boolean;
+  restrict_movement_through_walls: boolean;
+  gm_camera_json: { tx?: number; ty?: number; scale?: number };
   gm_only: boolean;
   version: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface TokenVisionConfig {
+  enabled: boolean;
+  rangeCells: number;
+  darkvisionCells: number;
+}
+
+export interface TokenLightConfig {
+  enabled: boolean;
+  brightCells: number;
+  dimCells: number;
+  color: string;
+  intensity: number;
+  flicker?: boolean;
+}
+
+export interface TokenData {
+  label?: string;
+  color?: string;
+  sizeCells?: number;
+  hpCurrent?: number;
+  hpMax?: number;
+  showHpBar?: boolean;
+  isPlayerVision?: boolean;
+  vision?: TokenVisionConfig;
+  light?: TokenLightConfig;
+}
+
+export interface LightData {
+  label?: string;
+  brightCells: number;
+  dimCells: number;
+  color: string;
+  intensity: number;
+  enabled?: boolean;
+  flicker?: boolean;
+}
+
+export interface SceneWall {
+  id: string;
+  scene_id: string;
+  campaign_id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  wall_type: WallType;
+  door_state: DoorState;
+  blocks_vision: boolean;
+  blocks_light: boolean;
+  blocks_movement: boolean;
+  version: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SceneFogExplored {
+  id: string;
+  scene_id: string;
+  campaign_id: string;
+  op: 'reveal' | 'hide';
+  source: 'auto' | 'manual';
+  points_json: { x: number; y: number }[];
+  created_by: string;
+  created_at: string;
+}
+
+export interface TableDisplay {
+  id: string;
+  campaign_id: string;
+  device_label: string;
+  status: 'pending' | 'approved' | 'revoked';
+  channel_secret: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  last_seen_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DisplaySnapshot {
+  authorized: boolean;
+  status: 'pending' | 'approved' | 'revoked' | 'not_found';
+  channel_secret?: string;
+  campaign?: Pick<Campaign, 'id' | 'name' | 'active_scene_id' | 'modules'>;
+  scene?: Scene | null;
+  elements?: SceneElement[];
+  walls?: SceneWall[];
+  explored_fog?: SceneFogExplored[];
+  initiative?: InitiativeEntry[];
+  recent_public_rolls?: DiceRollRecord[];
+  signed_urls?: Record<string, string>;
 }
 
 export interface SceneElement {
@@ -169,6 +274,7 @@ export interface SceneElement {
   layer: SceneLayer;
   owner_id: string;
   character_id: string | null;
+  asset_id: string | null;
   x: number;
   y: number;
   width: number;

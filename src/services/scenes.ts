@@ -1,5 +1,56 @@
 import { supabase } from '../lib/supabase';
-import { Scene, SceneElement, SceneElementType, SceneLayer } from '../types/domain';
+import { Scene, SceneElement, SceneElementType, SceneFogExplored, SceneLayer } from '../types/domain';
+
+export type SceneUpdatePatch = Partial<
+  Pick<
+    Scene,
+    | 'name'
+    | 'map_asset_id'
+    | 'grid_enabled'
+    | 'grid_snap'
+    | 'grid_size'
+    | 'grid_type'
+    | 'grid_offset_x'
+    | 'grid_offset_y'
+    | 'grid_opacity'
+    | 'grid_unit_label'
+    | 'grid_unit_value'
+    | 'ambient_darkness'
+    | 'fog_enabled'
+    | 'restrict_movement_through_walls'
+    | 'gm_camera_json'
+    | 'gm_only'
+  >
+>;
+
+function normalizeScene(row: Record<string, unknown>): Scene {
+  return {
+    ...(row as unknown as Scene),
+    grid_type: ((row.grid_type as Scene['grid_type']) ?? 'square'),
+    grid_offset_x: Number(row.grid_offset_x ?? 0),
+    grid_offset_y: Number(row.grid_offset_y ?? 0),
+    grid_opacity: Number(row.grid_opacity ?? 0.18),
+    grid_unit_value: Number(row.grid_unit_value ?? 1.5),
+    ambient_darkness: Number(row.ambient_darkness ?? 0),
+    fog_enabled: row.fog_enabled !== false,
+    restrict_movement_through_walls: row.restrict_movement_through_walls !== false,
+    gm_camera_json: (row.gm_camera_json as Scene['gm_camera_json']) ?? {},
+  };
+}
+
+function normalizeElement(row: Record<string, unknown>): SceneElement {
+  return {
+    ...(row as unknown as SceneElement),
+    asset_id: (row.asset_id as string | null) ?? null,
+    x: Number(row.x ?? 0),
+    y: Number(row.y ?? 0),
+    width: Number(row.width ?? 64),
+    height: Number(row.height ?? 64),
+    rotation: Number(row.rotation ?? 0),
+    z_index: Number(row.z_index ?? 0),
+    version: Number(row.version ?? 1),
+  };
+}
 
 export async function listCampaignScenes(campaignId: string): Promise<{ data: Scene[]; error: string | null }> {
   const { data, error } = await supabase
@@ -9,7 +60,7 @@ export async function listCampaignScenes(campaignId: string): Promise<{ data: Sc
     .order('created_at', { ascending: true });
 
   if (error) return { data: [], error: error.message };
-  return { data: (data ?? []) as Scene[], error: null };
+  return { data: (data ?? []).map((r) => normalizeScene(r as Record<string, unknown>)), error: null };
 }
 
 export async function createScene(payload: {
@@ -21,8 +72,15 @@ export async function createScene(payload: {
   grid_enabled?: boolean;
   grid_snap?: boolean;
   grid_size?: number;
+  grid_type?: Scene['grid_type'];
+  grid_offset_x?: number;
+  grid_offset_y?: number;
+  grid_opacity?: number;
   grid_unit_label?: string;
   grid_unit_value?: number;
+  ambient_darkness?: number;
+  fog_enabled?: boolean;
+  restrict_movement_through_walls?: boolean;
   gm_only?: boolean;
 }): Promise<{ data: Scene | null; error: string | null }> {
   const { data, error } = await supabase
@@ -35,12 +93,12 @@ export async function createScene(payload: {
     .single();
 
   if (error) return { data: null, error: error.message };
-  return { data: data as Scene, error: null };
+  return { data: normalizeScene(data as Record<string, unknown>), error: null };
 }
 
 export async function updateScene(
   sceneId: string,
-  patch: Partial<Pick<Scene, 'name' | 'map_asset_id' | 'grid_enabled' | 'grid_snap' | 'grid_size' | 'grid_unit_label' | 'grid_unit_value' | 'gm_only'>>
+  patch: SceneUpdatePatch
 ): Promise<{ data: Scene | null; error: string | null }> {
   const { data, error } = await supabase
     .from('scenes')
@@ -50,7 +108,7 @@ export async function updateScene(
     .single();
 
   if (error) return { data: null, error: error.message };
-  return { data: data as Scene, error: null };
+  return { data: normalizeScene(data as Record<string, unknown>), error: null };
 }
 
 export async function listSceneElements(sceneId: string): Promise<{ data: SceneElement[]; error: string | null }> {
@@ -62,7 +120,7 @@ export async function listSceneElements(sceneId: string): Promise<{ data: SceneE
     .order('created_at', { ascending: true });
 
   if (error) return { data: [], error: error.message };
-  return { data: (data ?? []) as SceneElement[], error: null };
+  return { data: (data ?? []).map((r) => normalizeElement(r as Record<string, unknown>)), error: null };
 }
 
 export async function createSceneElement(payload: {
@@ -72,10 +130,12 @@ export async function createSceneElement(payload: {
   layer: SceneLayer;
   owner_id: string;
   character_id?: string | null;
+  asset_id?: string | null;
   x: number;
   y: number;
   width?: number;
   height?: number;
+  rotation?: number;
   z_index?: number;
   data_json?: Record<string, unknown>;
 }): Promise<{ data: SceneElement | null; error: string | null }> {
@@ -85,6 +145,7 @@ export async function createSceneElement(payload: {
       ...payload,
       width: payload.width ?? 64,
       height: payload.height ?? 64,
+      rotation: payload.rotation ?? 0,
       z_index: payload.z_index ?? 1,
       data_json: payload.data_json ?? {},
     })
@@ -92,7 +153,46 @@ export async function createSceneElement(payload: {
     .single();
 
   if (error) return { data: null, error: error.message };
-  return { data: data as SceneElement, error: null };
+  return { data: normalizeElement(data as Record<string, unknown>), error: null };
+}
+
+export async function updateSceneElement(
+  elementId: string,
+  patch: Partial<
+    Pick<
+      SceneElement,
+      'layer' | 'asset_id' | 'character_id' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'z_index' | 'data_json'
+    >
+  >,
+  expectedVersion?: number
+): Promise<{ data: SceneElement | null; conflict: boolean; error: string | null }> {
+  let query = supabase
+    .from('scene_elements')
+    .update({
+      ...patch,
+      ...(expectedVersion !== undefined ? { version: expectedVersion + 1 } : {}),
+    })
+    .eq('id', elementId);
+
+  if (expectedVersion !== undefined) {
+    query = query.eq('version', expectedVersion);
+  }
+
+  const { data, error } = await query.select('*');
+  if (error) return { data: null, conflict: false, error: error.message };
+  if (!data || data.length === 0) {
+    const { data: fresh } = await supabase
+      .from('scene_elements')
+      .select('*')
+      .eq('id', elementId)
+      .maybeSingle();
+    return {
+      data: fresh ? normalizeElement(fresh as Record<string, unknown>) : null,
+      conflict: true,
+      error: 'Elemento atualizado por outra pessoa.',
+    };
+  }
+  return { data: normalizeElement(data[0] as Record<string, unknown>), conflict: false, error: null };
 }
 
 export async function moveSceneElement(
@@ -101,32 +201,14 @@ export async function moveSceneElement(
   x: number,
   y: number
 ): Promise<{ data: SceneElement | null; conflict: boolean; error: string | null }> {
-  const { data, error } = await supabase
-    .from('scene_elements')
-    .update({
+  return updateSceneElement(
+    elementId,
+    {
       x: Math.round(x * 100) / 100,
       y: Math.round(y * 100) / 100,
-      version: expectedVersion + 1,
-    })
-    .eq('id', elementId)
-    .eq('version', expectedVersion)
-    .select('*');
-
-  if (error) return { data: null, conflict: false, error: error.message };
-  if (!data || data.length === 0) {
-    // Recarrega versão atual e mantém UX fluida sem travar arraste
-    const { data: fresh } = await supabase
-      .from('scene_elements')
-      .select('*')
-      .eq('id', elementId)
-      .maybeSingle();
-    return {
-      data: (fresh as SceneElement | null) ?? null,
-      conflict: true,
-      error: 'Elemento movido por outra pessoa.',
-    };
-  }
-  return { data: data[0] as SceneElement, conflict: false, error: null };
+    },
+    expectedVersion
+  );
 }
 
 export async function deleteSceneElement(elementId: string): Promise<{ error: string | null }> {
@@ -146,6 +228,82 @@ export function subscribeSceneElements(sceneId: string, onChange: () => void) {
         filter: `scene_id=eq.${sceneId}`,
       },
       () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export async function listSceneFogExplored(
+  sceneId: string
+): Promise<{ data: SceneFogExplored[]; error: string | null }> {
+  const { data, error } = await supabase
+    .from('scene_fog_explored')
+    .select('*')
+    .eq('scene_id', sceneId)
+    .order('created_at', { ascending: true });
+
+  if (error) return { data: [], error: error.message };
+  return { data: (data ?? []) as SceneFogExplored[], error: null };
+}
+
+export async function appendSceneFogExplored(payload: {
+  scene_id: string;
+  campaign_id: string;
+  op: 'reveal' | 'hide';
+  source: 'auto' | 'manual';
+  points_json: { x: number; y: number }[];
+  created_by: string;
+}): Promise<{ data: SceneFogExplored | null; error: string | null }> {
+  const { data, error } = await supabase
+    .from('scene_fog_explored')
+    .insert(payload)
+    .select('*')
+    .single();
+
+  if (error) return { data: null, error: error.message };
+  return { data: data as SceneFogExplored, error: null };
+}
+
+export async function clearSceneFogExplored(sceneId: string): Promise<{ error: string | null }> {
+  const { error } = await supabase.from('scene_fog_explored').delete().eq('scene_id', sceneId);
+  return { error: error?.message ?? null };
+}
+
+export function subscribeSceneFogExplored(sceneId: string, onChange: () => void) {
+  const channel = supabase
+    .channel(`scene_fog_explored:${sceneId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'scene_fog_explored',
+        filter: `scene_id=eq.${sceneId}`,
+      },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeSceneMeta(sceneId: string, onChange: (scene?: Scene) => void) {
+  const channel = supabase
+    .channel(`scenes:${sceneId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'scenes',
+        filter: `id=eq.${sceneId}`,
+      },
+      (payload) => onChange(normalizeScene(payload.new as Record<string, unknown>))
     )
     .subscribe();
 

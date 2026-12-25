@@ -29,6 +29,9 @@
 - Keystore local (`vessal-local.keystore`) recriada fora de `android/` em `~/.android/vessal-local.keystore` (pois `npx expo prebuild --platform android --no-install` limpou `android/` no Expo SDK 58), evitando perda futura em prebuilds.
 - Reinstalado no Galaxy M12 (com autorização do Gabriel para desinstalar a assinatura antiga) e validado visualmente na gaveta de aplicativos (Lawnchair, máscara circular) sem cortes (`docs/screenshots/icone-gaveta.png`).
 
+## VTT Profissional + Telão Web (em andamento)
+- [x] **Bloco 1 — Modelo de dados e RLS:** migration `20260101000003_vtt_scene_model.sql` aplicada no Postgres do home lab (`scenes` com grade quadrada/hex, offset, opacidade, escuridão, névoa e colisão; `scene_elements` com `asset_id` e `type='light'`; `scene_walls` 100% GM-only + espelho sanitizado `scene_walls_player` mascarando portas secretas por trigger; `scene_fog_explored`; `campaigns.display_code` + `table_displays` + `table_display_media` + RPCs seguras). Provado 10/10 na API HTTPS real via `scripts/verify-vtt-bloco1.mjs`.
+
 ## Pendências do Gabriel
 1. Google Cloud Console: criar OAuth Client ID Web com callback `https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback`, colar `GOTRUE_EXTERNAL_GOOGLE_ENABLED=true`, Client ID e Secret em `/home/umbrel/vessal-supabase/.env` e rodar `docker compose up -d auth`.
 2. (Opcional) Microsoft Entra com o mesmo callback. Apple continua fora até pagar Apple Developer.
