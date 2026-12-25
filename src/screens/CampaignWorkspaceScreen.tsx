@@ -20,6 +20,7 @@ import { MembersModal } from '../components/campaigns/MembersModal';
 import { CharactersTab } from './tabs/CharactersTab';
 import { SystemTab } from './tabs/SystemTab';
 import { NotesTab } from './tabs/NotesTab';
+import { BoardTab } from './tabs/BoardTab';
 import { AssetImage } from '../components/common/AssetImage';
 import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
@@ -176,10 +177,10 @@ export function CampaignWorkspaceScreen({
     }
     if (activeTab === 'board') {
       return (
-        <EmptyState
-          icon={<Compass size={iconSize.lg} color={colors.accentPrimary} />}
-          title="Quadro visual"
-          description="O canvas tático em Skia com mapa, tokens, névoa e régua entra na Etapa 6."
+        <BoardTab
+          campaign={campaign}
+          currentUserId={user?.id ?? ''}
+          isGm={isGm}
         />
       );
     }
