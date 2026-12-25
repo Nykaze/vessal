@@ -13,10 +13,12 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+android/app/vessal-local.keystore
 
 # Metro
 .metro-health-check*
@@ -30,8 +32,14 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files (NUNCA commitar chaves!)
+.env
+.env.local
+.env.*.local
+
+# Supabase local temp
+supabase/.temp/
+supabase/.branches/
 
 # typescript
 *.tsbuildinfo
@@ -39,3 +47,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# verification temp files
+.verify-tmp/
