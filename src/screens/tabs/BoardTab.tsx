@@ -41,24 +41,29 @@ import {
   DoorState,
   Scene,
   SceneElement,
+  SceneFogExplored,
   SceneLayer,
   SceneWall,
   WallType,
 } from '../../types/domain';
 import {
   SceneUpdatePatch,
+  appendSceneFogExplored,
   clearSceneFogExplored,
   createScene,
   createSceneElement,
   deleteSceneElement,
   listCampaignScenes,
   listSceneElements,
+  listSceneFogExplored,
   moveSceneElement,
   subscribeSceneElements,
+  subscribeSceneFogExplored,
   subscribeSceneMeta,
   updateScene,
   updateSceneElement,
 } from '../../services/scenes';
+import { simplifyPolygon, type Point2D } from '../../engine/visibility';
 import {
   createSceneWall,
   deleteSceneWall,
@@ -102,6 +107,7 @@ export function BoardTab({
   const [activeSceneId, setActiveSceneId] = useState<string | null>(campaign.active_scene_id);
   const [elements, setElements] = useState<SceneElement[]>([]);
   const [walls, setWalls] = useState<SceneWall[]>([]);
+  const [exploredFog, setExploredFog] = useState<SceneFogExplored[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [mapUrl, setMapUrl] = useState<string | null>(null);
   const [tokenUrls, setTokenUrls] = useState<Record<string, string>>({});
@@ -187,6 +193,58 @@ export function BoardTab({
     [isGm]
   );
 
+  const loadExploredFog = useCallback(async (sceneId: string) => {
+    const res = await listSceneFogExplored(sceneId);
+    if (!res.error) {
+      setExploredFog(res.data);
+    }
+  }, []);
+
+  const lastFogRecordedRef = React.useRef<Record<string, { x: number; y: number; sig: string }>>({});
+  const fogTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleVisionPolygonsComputed = useCallback(
+    (polys: { tokenId: string; origin: Point2D; points: Point2D[]; wallSig: string }[]) => {
+      if (!activeScene || activeScene.fog_enabled === false) return;
+      if (!isGm && !currentUserId) return;
+      const toRecord = polys.filter((p) => {
+        if (p.points.length < 3) return false;
+        const prev = lastFogRecordedRef.current[p.tokenId];
+        if (!prev) return true;
+        if (prev.sig !== p.wallSig) return true;
+        return Math.hypot(p.origin.x - prev.x, p.origin.y - prev.y) >= 28;
+      });
+      if (toRecord.length === 0) return;
+
+      if (fogTimerRef.current) clearTimeout(fogTimerRef.current);
+      fogTimerRef.current = setTimeout(async () => {
+        for (const item of toRecord) {
+          lastFogRecordedRef.current[item.tokenId] = {
+            x: item.origin.x,
+            y: item.origin.y,
+            sig: item.wallSig,
+          };
+          const simplified = simplifyPolygon(item.points, 12, 48);
+          if (simplified.length < 3) continue;
+          const res = await appendSceneFogExplored({
+            scene_id: activeScene.id,
+            campaign_id: campaign.id,
+            op: 'reveal',
+            source: 'auto',
+            points_json: simplified,
+            created_by: currentUserId,
+          });
+          if (res.data) {
+            setExploredFog((prev) =>
+              prev.some((f) => f.id === res.data!.id) ? prev : [...prev, res.data!]
+            );
+          }
+        }
+      }, 450);
+    },
+    [activeScene, campaign.id, currentUserId, isGm]
+  );
+
   useEffect(() => {
     loadScenesAndChars();
   }, [loadScenesAndChars]);
@@ -195,13 +253,17 @@ export function BoardTab({
     if (!activeScene) {
       setElements([]);
       setWalls([]);
+      setExploredFog([]);
       setMapUrl(null);
       return;
     }
+    lastFogRecordedRef.current = {};
     loadElements(activeScene.id);
     loadWalls(activeScene.id);
+    loadExploredFog(activeScene.id);
     const unsubEl = subscribeSceneElements(activeScene.id, () => loadElements(activeScene.id));
     const unsubWalls = subscribeSceneWalls(activeScene.id, isGm, () => loadWalls(activeScene.id));
+    const unsubFog = subscribeSceneFogExplored(activeScene.id, () => loadExploredFog(activeScene.id));
     const unsubMeta = subscribeSceneMeta(activeScene.id, (fresh) => {
       if (!fresh) return;
       setScenes((prev) => prev.map((s) => (s.id === fresh.id ? fresh : s)));
@@ -209,9 +271,11 @@ export function BoardTab({
     return () => {
       unsubEl();
       unsubWalls();
+      unsubFog();
       unsubMeta();
+      if (fogTimerRef.current) clearTimeout(fogTimerRef.current);
     };
-  }, [activeScene?.id, isGm, loadElements, loadWalls]);
+  }, [activeScene?.id, isGm, loadElements, loadWalls, loadExploredFog]);
 
   // Resolve URL assinada do mapa
   useEffect(() => {
@@ -300,7 +364,11 @@ export function BoardTab({
     if (!activeScene || !isGm) return;
     const res = await clearSceneFogExplored(activeScene.id);
     if (res.error) Alert.alert('Erro', res.error);
-    else Alert.alert('Memória limpa', 'A névoa explorada desta cena foi reiniciada.');
+    else {
+      setExploredFog([]);
+      lastFogRecordedRef.current = {};
+      Alert.alert('Memória limpa', 'A névoa explorada desta cena foi reiniciada.');
+    }
   };
 
   const handleUploadMap = async () => {
@@ -558,20 +626,25 @@ export function BoardTab({
     h: number
   ) => {
     if (!activeScene || !isGm) return;
-    const res = await createSceneElement({
+    const rectPts: Point2D[] = [
+      { x: Math.round(x), y: Math.round(y) },
+      { x: Math.round(x + w), y: Math.round(y) },
+      { x: Math.round(x + w), y: Math.round(y + h) },
+      { x: Math.round(x), y: Math.round(y + h) },
+    ];
+    const res = await appendSceneFogExplored({
       scene_id: activeScene.id,
       campaign_id: campaign.id,
-      type,
-      layer: 'shared',
-      owner_id: currentUserId,
-      x,
-      y,
-      width: w,
-      height: h,
-      z_index: type === 'fog_add' ? 50 : 51,
-      data_json: {},
+      op: type === 'fog_cut' ? 'reveal' : 'hide',
+      source: 'manual',
+      points_json: rectPts,
+      created_by: currentUserId,
     });
-    if (res.data) setElements((prev) => [...prev, res.data!]);
+    if (res.data) {
+      setExploredFog((prev) =>
+        prev.some((f) => f.id === res.data!.id) ? prev : [...prev, res.data!]
+      );
+    }
   };
 
   const handleConfirmText = async () => {
@@ -953,6 +1026,7 @@ export function BoardTab({
           scene={activeScene}
           elements={elements}
           walls={walls}
+          exploredFog={exploredFog}
           mapUrl={mapUrl}
           tokenUrls={tokenUrls}
           tool={tool}
@@ -967,6 +1041,7 @@ export function BoardTab({
           selectedWallId={selectedWall?.id}
           onPlaceLightAt={handlePlaceLightAt}
           onMoveTokenCommit={handleMoveTokenCommit}
+          onVisionPolygonsComputed={handleVisionPolygonsComputed}
           onCreateStroke={handleCreateStroke}
           onCreateFogRect={handleCreateFogRect}
           onRequestTextAt={(x, y) => {

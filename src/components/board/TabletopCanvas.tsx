@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import {
   Canvas,
@@ -8,6 +8,7 @@ import {
   Image as SkiaImage,
   Line,
   Path as SkiaPath,
+  RadialGradient,
   Rect,
   Skia,
   Text as SkiaText,
@@ -20,10 +21,18 @@ import {
   LightData,
   Scene,
   SceneElement,
+  SceneFogExplored,
   SceneLayer,
   SceneWall,
   TokenData,
 } from '../../types/domain';
+import { VisibilityCache, wallToSegment, type Point2D } from '../../engine/visibility';
+import {
+  extractSceneLightsAndVision,
+  hexToRgba,
+  isPlayerVisionToken,
+  isTokenVisibleToPlayer,
+} from '../../engine/sceneLighting';
 import { colors } from '../../theme/tokens';
 
 export type BoardTool =
@@ -45,6 +54,7 @@ interface TabletopCanvasProps {
   scene: Scene;
   elements: SceneElement[];
   walls: SceneWall[];
+  exploredFog: SceneFogExplored[];
   mapUrl: string | null;
   tokenUrls: Record<string, string>;
   tool: BoardTool;
@@ -54,11 +64,16 @@ interface TabletopCanvasProps {
   ownedCharacterIds: Set<string>;
   wallSnapEnabled: boolean;
   draftWallStart: Point | null;
+  remoteDrags?: Record<string, Point2D>;
   onWallTapPoint: (pt: Point) => void;
   onSelectWall: (wall: SceneWall | null) => void;
   selectedWallId?: string | null;
   onPlaceLightAt: (x: number, y: number) => void;
   onMoveTokenCommit: (el: SceneElement, x: number, y: number) => void;
+  onTokenDragLive?: (elId: string, x: number, y: number) => void;
+  onVisionPolygonsComputed?: (
+    polys: { tokenId: string; origin: Point2D; points: Point2D[]; wallSig: string }[]
+  ) => void;
   onCreateStroke: (points: Point[], color: string) => void;
   onCreateFogRect: (type: 'fog_add' | 'fog_cut', x: number, y: number, w: number, h: number) => void;
   onRequestTextAt: (x: number, y: number) => void;
@@ -69,12 +84,24 @@ interface TabletopCanvasProps {
 const FONT_FAMILY = Platform.OS === 'ios' ? 'Helvetica' : 'sans-serif';
 
 function buildStrokePath(points: Point[]) {
-  if (points.length === 0) return Skia.Path.Make();
-  let d = `M ${points[0].x} ${points[0].y}`;
+  const builder = Skia.PathBuilder.Make();
+  if (points.length === 0) return builder.build();
+  builder.moveTo(points[0].x, points[0].y);
   for (let i = 1; i < points.length; i += 1) {
-    d += ` L ${points[i].x} ${points[i].y}`;
+    builder.lineTo(points[i].x, points[i].y);
   }
-  return Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make();
+  return builder.build();
+}
+
+function pointsToSkPath(points: Point2D[]) {
+  const builder = Skia.PathBuilder.Make();
+  if (points.length < 3) return builder.build();
+  builder.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) {
+    builder.lineTo(points[i].x, points[i].y);
+  }
+  builder.close();
+  return builder.build();
 }
 
 function pointToSegmentDistance(p: Point, a: Point, b: Point): number {
@@ -96,7 +123,8 @@ function buildHexGridPath(
   viewport: { minX: number; minY: number; maxX: number; maxY: number }
 ) {
   const r = Math.max(16, cellSize) / 2;
-  const parts: string[] = [];
+  const builder = Skia.PathBuilder.Make();
+  let count = 0;
 
   if (flat) {
     const colStep = r * 1.5;
@@ -116,9 +144,11 @@ function buildHexGridPath(
           const ang = (Math.PI / 3) * k;
           const vx = cx + r * Math.cos(ang);
           const vy = cy + r * Math.sin(ang);
-          parts.push(`${k === 0 ? 'M' : 'L'} ${vx.toFixed(1)} ${vy.toFixed(1)}`);
+          if (k === 0) builder.moveTo(vx, vy);
+          else builder.lineTo(vx, vy);
         }
-        parts.push('Z');
+        builder.close();
+        count += 1;
       }
     }
   } else {
@@ -139,17 +169,19 @@ function buildHexGridPath(
           const ang = (Math.PI / 3) * k - Math.PI / 6;
           const vx = cx + r * Math.cos(ang);
           const vy = cy + r * Math.sin(ang);
-          parts.push(`${k === 0 ? 'M' : 'L'} ${vx.toFixed(1)} ${vy.toFixed(1)}`);
+          if (k === 0) builder.moveTo(vx, vy);
+          else builder.lineTo(vx, vy);
         }
-        parts.push('Z');
+        builder.close();
+        count += 1;
       }
     }
   }
 
-  return parts.length > 0 ? Skia.Path.MakeFromSVGString(parts.join(' ')) : null;
+  return count > 0 ? builder.build() : null;
 }
 
-function TokenAvatarImage({
+const TokenAvatarImage = React.memo(function TokenAvatarImage({
   url,
   cx,
   cy,
@@ -161,8 +193,8 @@ function TokenAvatarImage({
   radius: number;
 }) {
   const img = useImage(url);
+  const clip = useMemo(() => Skia.Path.Circle(cx, cy, Math.max(1, radius - 2)), [cx, cy, radius]);
   if (!img) return null;
-  const clip = Skia.Path.Circle(cx, cy, Math.max(1, radius - 2));
   return (
     <Group clip={clip}>
       <SkiaImage
@@ -175,12 +207,13 @@ function TokenAvatarImage({
       />
     </Group>
   );
-}
+});
 
 export function TabletopCanvas({
   scene,
   elements,
   walls,
+  exploredFog,
   mapUrl,
   tokenUrls,
   tool,
@@ -190,11 +223,14 @@ export function TabletopCanvas({
   ownedCharacterIds,
   wallSnapEnabled,
   draftWallStart,
+  remoteDrags,
   onWallTapPoint,
   onSelectWall,
   selectedWallId,
   onPlaceLightAt,
   onMoveTokenCommit,
+  onTokenDragLive,
+  onVisionPolygonsComputed,
   onCreateStroke,
   onCreateFogRect,
   onRequestTextAt,
@@ -207,12 +243,14 @@ export function TabletopCanvas({
   const [draftStroke, setDraftStroke] = useState<Point[]>([]);
   const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [ruler, setRuler] = useState<{ start: Point; end: Point } | null>(null);
+  const [flickerTick, setFlickerTick] = useState(0);
 
   const camStartRef = useRef(camera);
   const dragTokenRef = useRef<{ el: SceneElement; startX: number; startY: number } | null>(null);
   const strokeRef = useRef<Point[]>([]);
   const rectStartRef = useRef<Point | null>(null);
   const rulerStartRef = useRef<Point | null>(null);
+  const visCacheRef = useRef(new VisibilityCache(128));
 
   const mapImage = useImage(mapUrl);
 
@@ -240,6 +278,56 @@ export function TabletopCanvas({
     }
   }, []);
 
+  const wallSegments = useMemo(() => walls.map(wallToSegment), [walls]);
+
+  const dragOverrides = useMemo(() => {
+    const out: Record<string, Point2D> = {};
+    if (remoteDrags) {
+      Object.assign(out, remoteDrags);
+    }
+    if (dragState) {
+      out[dragState.id] = { x: dragState.x, y: dragState.y };
+    }
+    return out;
+  }, [remoteDrags, dragState]);
+
+  const lightingState = useMemo(
+    () =>
+      extractSceneLightsAndVision(scene, elements, wallSegments, visCacheRef.current, {
+        isGm,
+        currentUserId,
+        ownedCharacterIds,
+        dragOverrides,
+      }),
+    [scene, elements, wallSegments, isGm, currentUserId, ownedCharacterIds, dragOverrides]
+  );
+
+  // Notifica polígonos de visão computados (para gravar memória explorada com debounce no BoardTab)
+  useEffect(() => {
+    if (!onVisionPolygonsComputed || lightingState.visionSources.length === 0) return;
+    onVisionPolygonsComputed(
+      lightingState.visionSources.map((v) => ({
+        tokenId: v.id,
+        origin: { x: v.x, y: v.y },
+        points: v.polygon,
+        wallSig: lightingState.visionSig,
+      }))
+    );
+  }, [lightingState.visionSources, lightingState.visionSig, onVisionPolygonsComputed]);
+
+  // Tremulação opcional de chama: ZERO timer quando desligada!
+  const hasFlicker = useMemo(
+    () => lightingState.lights.some((l) => l.flicker),
+    [lightingState.lights]
+  );
+  useEffect(() => {
+    if (!hasFlicker) return;
+    const timer = setInterval(() => {
+      setFlickerTick((t) => (t + 1) % 60);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [hasFlicker]);
+
   const screenToWorld = (sx: number, sy: number): Point => ({
     x: (sx - camera.tx) / camera.scale,
     y: (sy - camera.ty) / camera.scale,
@@ -251,7 +339,6 @@ export function TabletopCanvas({
   };
 
   const snapWallPoint = (raw: Point): Point => {
-    // 1. Snap magnético em vértices existentes (evita frestas entre paredes)
     const vertexSnapRadius = 18 / Math.max(0.4, camera.scale);
     let bestVertex: Point | null = null;
     let bestDist = vertexSnapRadius;
@@ -269,7 +356,6 @@ export function TabletopCanvas({
     }
     if (bestVertex) return bestVertex;
 
-    // 2. Snap na grade opcional
     if (!wallSnapEnabled) return { x: Math.round(raw.x), y: Math.round(raw.y) };
     const step = Math.max(16, Number(scene.grid_size) || 64);
     const ox = Number(scene.grid_offset_x) || 0;
@@ -299,8 +385,9 @@ export function TabletopCanvas({
       const w = el.type === 'light' ? 32 : Number(el.width) || 56;
       const h = el.type === 'light' ? 32 : Number(el.height) || 56;
       const r = Math.max(w, h) / 2 + 10 / Math.max(0.5, camera.scale);
-      const x = dragState?.id === el.id ? dragState.x : Number(el.x);
-      const y = dragState?.id === el.id ? dragState.y : Number(el.y);
+      const ov = dragOverrides[el.id];
+      const x = ov ? ov.x : Number(el.x);
+      const y = ov ? ov.y : Number(el.y);
       const cx = el.type === 'light' ? x : x + w / 2;
       const cy = el.type === 'light' ? y : y + h / 2;
       const dx = wx - cx;
@@ -426,7 +513,6 @@ export function TabletopCanvas({
         dragTokenRef.current = null;
         camStartRef.current = camera;
       } else if (tool === 'wall' || tool === 'light') {
-        // Permite mover a câmera arrastando mesmo no editor de paredes/luzes
         camStartRef.current = camera;
       } else if (tool === 'draw') {
         strokeRef.current = [world];
@@ -445,11 +531,10 @@ export function TabletopCanvas({
       if (tool === 'select') {
         if (dragTokenRef.current) {
           const { startX, startY, el } = dragTokenRef.current;
-          setDragState({
-            id: el.id,
-            x: startX + e.translationX / camera.scale,
-            y: startY + e.translationY / camera.scale,
-          });
+          const nextX = startX + e.translationX / camera.scale;
+          const nextY = startY + e.translationY / camera.scale;
+          setDragState({ id: el.id, x: nextX, y: nextY });
+          onTokenDragLive?.(el.id, nextX, nextY);
         } else {
           setCamera({
             ...camStartRef.current,
@@ -530,7 +615,6 @@ export function TabletopCanvas({
       if (tool === 'wall' && isGm) {
         if (!draftWallStart) {
           const hitWall = findWallAt(world.x, world.y);
-          // Se o toque foi bem no meio de uma parede existente (longe dos vértices), seleciona para editar
           if (hitWall) {
             const d1 = Math.hypot(world.x - hitWall.x1, world.y - hitWall.y1);
             const d2 = Math.hypot(world.x - hitWall.x2, world.y - hitWall.y2);
@@ -552,7 +636,6 @@ export function TabletopCanvas({
           onSelectWall(null);
           return;
         }
-        // Toque rápido em porta durante o jogo (sem precisar abrir o editor!)
         const hitDoor = findDoorMidpointAt(world.x, world.y);
         if (hitDoor) {
           onSelectWall(hitDoor);
@@ -582,7 +665,7 @@ export function TabletopCanvas({
     () => (isGm ? elements.filter((e) => e.type === 'light') : []),
     [elements, isGm]
   );
-  const fogElements = useMemo(
+  const legacyFogElements = useMemo(
     () => elements.filter((e) => e.type === 'fog_add' || e.type === 'fog_cut'),
     [elements]
   );
@@ -591,12 +674,50 @@ export function TabletopCanvas({
     [elements, isGm]
   );
 
+  // Pré-constrói SkPaths dos polígonos de luz/visão/memória fora do loop JSX
+  const lightPaths = useMemo(
+    () => lightingState.lights.map((l) => ({ light: l, path: pointsToSkPath(l.polygon) })),
+    [lightingState.lights]
+  );
+  const visionPaths = useMemo(
+    () =>
+      lightingState.visionSources.map((v) => ({
+        vision: v,
+        path: pointsToSkPath(v.polygon),
+        darkPath: v.darkvisionPolygon ? pointsToSkPath(v.darkvisionPolygon) : null,
+      })),
+    [lightingState.visionSources]
+  );
+  const exploredPaths = useMemo(
+    () =>
+      exploredFog
+        .filter((f) => Array.isArray(f.points_json) && f.points_json.length >= 3)
+        .map((f) => ({ entry: f, path: pointsToSkPath(f.points_json) })),
+    [exploredFog]
+  );
+  const manualFogPaths = useMemo(
+    () => exploredPaths.filter((p) => p.entry.source === 'manual'),
+    [exploredPaths]
+  );
+
   const rulerLabel = useMemo(() => {
     if (!ruler) return '';
     const distPx = Math.hypot(ruler.end.x - ruler.start.x, ruler.end.y - ruler.start.y);
     const units = (distPx / Math.max(16, Number(scene.grid_size) || 64)) * (Number(scene.grid_unit_value) || 1.5);
     return `${units.toFixed(1).replace('.', ',')} ${scene.grid_unit_label || 'm'}`;
   }, [ruler, scene.grid_size, scene.grid_unit_value, scene.grid_unit_label]);
+
+  const ambientDarkness = Math.max(0, Math.min(1, Number(scene.ambient_darkness ?? 0)));
+  const fogEnabled = scene.fog_enabled !== false;
+  const shouldRenderFog =
+    fogEnabled && (visionPaths.length > 0 || exploredPaths.length > 0 || legacyFogElements.length > 0);
+
+  const getFlickerScale = (id: string, enabled: boolean) => {
+    if (!enabled) return 1;
+    let seed = 0;
+    for (let i = 0; i < id.length; i += 1) seed += id.charCodeAt(i);
+    return 1 + Math.sin((flickerTick + seed) * 0.85) * 0.032 + Math.cos((flickerTick + seed) * 1.9) * 0.014;
+  };
 
   const renderStroke = (el: SceneElement, dashed = false) => {
     const pts = (el.data_json.points as Point[] | undefined) ?? [];
@@ -624,15 +745,24 @@ export function TabletopCanvas({
   };
 
   const renderToken = (el: SceneElement, isGmLayer = false) => {
-    const x = dragState?.id === el.id ? dragState.x : Number(el.x);
-    const y = dragState?.id === el.id ? dragState.y : Number(el.y);
+    const ov = dragOverrides[el.id];
+    const x = ov ? ov.x : Number(el.x);
+    const y = ov ? ov.y : Number(el.y);
     const w = Number(el.width) || 56;
     const h = Number(el.height) || 56;
     if (!isRectVisible(x, y, w, h + 24)) return null;
 
-    const d = el.data_json as unknown as TokenData;
     const cx = x + w / 2;
     const cy = y + h / 2;
+
+    // Para jogadores, não revela NPC/monstro compartilhado em área de memória ou não explorada
+    if (!isGm && !isGmLayer && shouldRenderFog && !isPlayerVisionToken(el, currentUserId, ownedCharacterIds)) {
+      if (!isTokenVisibleToPlayer({ x: cx, y: cy }, lightingState.visionSources, exploredFog, fogEnabled)) {
+        return null;
+      }
+    }
+
+    const d = el.data_json as unknown as TokenData;
     const r = Math.min(w, h) / 2;
     const tokenColor = String(d.color ?? '#4FA997');
     const label = String(d.label ?? 'Token');
@@ -705,6 +835,28 @@ export function TabletopCanvas({
     const rh = Math.abs(w.y2 - w.y1) + 40;
     if (!isRectVisible(minX, minY, rw, rh)) return null;
 
+    // Jogador vê apenas portas/janelas reais (porta secreta já vem como 'wall' do banco)
+    if (!isGm) {
+      if (w.wall_type !== 'door' && w.wall_type !== 'window') return null;
+      const mx = (w.x1 + w.x2) / 2;
+      const my = (w.y1 + w.y2) / 2;
+      if (shouldRenderFog && !isTokenVisibleToPlayer({ x: mx, y: my }, lightingState.visionSources, exploredFog, fogEnabled)) {
+        return null;
+      }
+      const pColor = w.wall_type === 'window' ? '#5EC4D4' : w.door_state === 'open' ? '#4FA997' : '#E6BE6A';
+      return (
+        <Line
+          key={w.id}
+          p1={vec(w.x1, w.y1)}
+          p2={vec(w.x2, w.y2)}
+          color={pColor}
+          strokeWidth={4}
+          strokeCap="round"
+          opacity={0.75}
+        />
+      );
+    }
+
     const isSelected = selectedWallId === w.id;
     const isDoor = w.wall_type === 'door' || w.wall_type === 'secret_door';
     const mx = (w.x1 + w.x2) / 2;
@@ -757,15 +909,11 @@ export function TabletopCanvas({
         >
           {dashed ? <DashPathEffect intervals={dashed} /> : null}
         </Line>
-        {isGm ? (
-          <>
-            <Circle cx={w.x1} cy={w.y1} r={4} color="#121518" />
-            <Circle cx={w.x1} cy={w.y1} r={3} color={strokeColor} />
-            <Circle cx={w.x2} cy={w.y2} r={4} color="#121518" />
-            <Circle cx={w.x2} cy={w.y2} r={3} color={strokeColor} />
-          </>
-        ) : null}
-        {isDoor && isGm ? (
+        <Circle cx={w.x1} cy={w.y1} r={4} color="#121518" />
+        <Circle cx={w.x1} cy={w.y1} r={3} color={strokeColor} />
+        <Circle cx={w.x2} cy={w.y2} r={4} color="#121518" />
+        <Circle cx={w.x2} cy={w.y2} r={3} color={strokeColor} />
+        {isDoor ? (
           <Group>
             <Circle cx={mx} cy={my} r={11} color="#121518" />
             <Circle cx={mx} cy={my} r={11} style="stroke" strokeWidth={2.5} color={strokeColor} />
@@ -809,7 +957,7 @@ export function TabletopCanvas({
               { scale: camera.scale },
             ]}
           >
-            {/* 1. Fundo / Mapa */}
+            {/* 1. MAPA */}
             <Rect x={0} y={0} width={scene.width} height={scene.height} color="#171C21" />
             {mapImage ? (
               <SkiaImage
@@ -831,7 +979,7 @@ export function TabletopCanvas({
               color="#3B4652"
             />
 
-            {/* 2. Grade (quadrada ou hexagonal) */}
+            {/* 2. GRADE */}
             {scene.grid_enabled && scene.grid_type === 'square' && gridOpacity > 0
               ? squareGridLines.vertical.map((x) => (
                   <Line
@@ -858,7 +1006,7 @@ export function TabletopCanvas({
               <SkiaPath path={hexGridPath} color={gridColor} style="stroke" strokeWidth={1} />
             ) : null}
 
-            {/* 3. Traços livres e textos (camada shared) */}
+            {/* 3. TOKENS E ELEMENTOS COMPARTILHADOS */}
             {sharedStrokes.map((el) => renderStroke(el, false))}
             {draftStroke.length >= 2 ? (
               <SkiaPath
@@ -885,38 +1033,142 @@ export function TabletopCanvas({
                 />
               );
             })}
-
-            {/* 4. Tokens (camada shared) */}
             {sharedTokens.map((el) => renderToken(el, false))}
 
-            {/* 5. Névoa de guerra manual (fog_add + fog_cut) */}
-            {fogElements.length > 0 ? (
-              <Group layer opacity={isGm ? 0.52 : 0.96}>
-                {fogElements.map((el) => {
-                  const x = Number(el.x);
-                  const y = Number(el.y);
-                  const w = Number(el.width);
-                  const h = Number(el.height);
-                  if (!isRectVisible(x, y, w, h)) return null;
-                  if (el.type === 'fog_add') {
-                    return <Rect key={el.id} x={x} y={y} width={w} height={h} color="#0A0D10" />;
-                  }
+            {/* 4. LUZES E ESCURIDÃO (parando nas paredes) */}
+            {ambientDarkness > 0.01 ? (
+              <Group layer>
+                <Rect
+                  x={0}
+                  y={0}
+                  width={scene.width}
+                  height={scene.height}
+                  color={`rgba(5,7,12,${(isGm ? Math.min(ambientDarkness, 0.72) : ambientDarkness).toFixed(2)})`}
+                />
+                {lightPaths.map(({ light, path }) => {
+                  const fScale = getFlickerScale(light.id, light.flicker);
+                  const dimR = light.dimPx * fScale;
+                  if (!isRectVisible(light.x - dimR, light.y - dimR, dimR * 2, dimR * 2)) return null;
+                  const brightRatio = Math.max(0.05, Math.min(0.95, light.brightPx / Math.max(1, light.dimPx)));
                   return (
-                    <Rect
-                      key={el.id}
-                      x={x}
-                      y={y}
-                      width={w}
-                      height={h}
-                      color="#000000"
-                      blendMode="dstOut"
-                    />
+                    <Group key={`cut-${light.id}`} clip={path}>
+                      <Circle cx={light.x} cy={light.y} r={dimR} blendMode="dstOut">
+                        <RadialGradient
+                          c={vec(light.x, light.y)}
+                          r={dimR}
+                          colors={[
+                            `rgba(0,0,0,${light.intensity.toFixed(2)})`,
+                            `rgba(0,0,0,${light.intensity.toFixed(2)})`,
+                            'rgba(0,0,0,0)',
+                          ]}
+                          positions={[0, brightRatio, 1]}
+                        />
+                      </Circle>
+                    </Group>
+                  );
+                })}
+                {visionPaths.map(({ vision, darkPath }) => {
+                  if (!darkPath || vision.darkvisionPx <= 0) return null;
+                  const r = vision.darkvisionPx;
+                  if (!isRectVisible(vision.x - r, vision.y - r, r * 2, r * 2)) return null;
+                  return (
+                    <Group key={`dv-${vision.id}`} clip={darkPath}>
+                      <Circle cx={vision.x} cy={vision.y} r={r} blendMode="dstOut">
+                        <RadialGradient
+                          c={vec(vision.x, vision.y)}
+                          r={r}
+                          colors={['rgba(0,0,0,0.58)', 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']}
+                          positions={[0, 0.7, 1]}
+                        />
+                      </Circle>
+                    </Group>
                   );
                 })}
               </Group>
             ) : null}
 
-            {/* Preview de névoa sendo arrastada pelo GM */}
+            {/* Tinta colorida das luzes dentro do polígono visível */}
+            {lightPaths.length > 0 ? (
+              <Group>
+                {lightPaths.map(({ light, path }) => {
+                  const fScale = getFlickerScale(light.id, light.flicker);
+                  const dimR = light.dimPx * fScale;
+                  if (!isRectVisible(light.x - dimR, light.y - dimR, dimR * 2, dimR * 2)) return null;
+                  const brightRatio = Math.max(0.05, Math.min(0.95, light.brightPx / Math.max(1, light.dimPx)));
+                  return (
+                    <Group key={`tint-${light.id}`} clip={path}>
+                      <Circle cx={light.x} cy={light.y} r={dimR} blendMode="screen">
+                        <RadialGradient
+                          c={vec(light.x, light.y)}
+                          r={dimR}
+                          colors={[
+                            hexToRgba(light.color, 0.30 * light.intensity),
+                            hexToRgba(light.color, 0.12 * light.intensity),
+                            hexToRgba(light.color, 0),
+                          ]}
+                          positions={[0, brightRatio, 1]}
+                        />
+                      </Circle>
+                    </Group>
+                  );
+                })}
+              </Group>
+            ) : null}
+
+            {/* 5. NÉVOA EM 3 ESTADOS: claro (visível agora), memória (explorado), preto (nunca explorado) */}
+            {shouldRenderFog ? (
+              <>
+                {/* 5a. Véu de memória (escurece áreas fora da visão atual) */}
+                <Group layer opacity={isGm ? 0.24 : 0.62}>
+                  <Rect x={0} y={0} width={scene.width} height={scene.height} color="#06080D" />
+                  {visionPaths.map(({ vision, path }) => (
+                    <Group key={`mem-v-${vision.id}`} clip={path}>
+                      <Circle cx={vision.x} cy={vision.y} r={vision.rangePx} color="#000000" blendMode="dstOut" />
+                    </Group>
+                  ))}
+                  {manualFogPaths.map(({ entry, path }) =>
+                    entry.op === 'reveal' ? (
+                      <SkiaPath key={`mem-m-${entry.id}`} path={path} color="#000000" blendMode="dstOut" />
+                    ) : (
+                      <SkiaPath key={`mem-m-${entry.id}`} path={path} color="#06080D" />
+                    )
+                  )}
+                  {legacyFogElements.map((el) =>
+                    el.type === 'fog_cut' ? (
+                      <Rect key={`mem-l-${el.id}`} x={el.x} y={el.y} width={el.width} height={el.height} color="#000000" blendMode="dstOut" />
+                    ) : (
+                      <Rect key={`mem-l-${el.id}`} x={el.x} y={el.y} width={el.width} height={el.height} color="#06080D" />
+                    )
+                  )}
+                </Group>
+
+                {/* 5b. Manto não explorado (preto total para jogador, translúcido para GM) */}
+                <Group layer opacity={isGm ? 0.44 : 1.0}>
+                  <Rect x={0} y={0} width={scene.width} height={scene.height} color="#040508" />
+                  {exploredPaths.map(({ entry, path }) =>
+                    entry.op === 'reveal' ? (
+                      <SkiaPath key={`exp-${entry.id}`} path={path} color="#000000" blendMode="dstOut" />
+                    ) : (
+                      <SkiaPath key={`exp-${entry.id}`} path={path} color="#040508" />
+                    )
+                  )}
+                  {legacyFogElements.map((el) =>
+                    el.type === 'fog_cut' ? (
+                      <Rect key={`exp-l-${el.id}`} x={el.x} y={el.y} width={el.width} height={el.height} color="#000000" blendMode="dstOut" />
+                    ) : (
+                      <Rect key={`exp-l-${el.id}`} x={el.x} y={el.y} width={el.width} height={el.height} color="#040508" />
+                    )
+                  )}
+                  {visionPaths.map(({ vision, path }) => (
+                    <Group key={`exp-v-${vision.id}`} clip={path}>
+                      <Circle cx={vision.x} cy={vision.y} r={vision.rangePx} color="#000000" blendMode="dstOut" />
+                    </Group>
+                  ))}
+                </Group>
+              </>
+            ) : null}
+
+            {/* 6. INTERFACE (paredes GM / portas visíveis, marcadores de luz, camada GM, régua) */}
             {draftRect && isGm ? (
               <Rect
                 x={draftRect.x}
@@ -927,8 +1179,7 @@ export function TabletopCanvas({
               />
             ) : null}
 
-            {/* 6. Paredes/Portas/Janelas (exibidas para GM; portas e editor visíveis no app) */}
-            {isGm ? walls.map(renderWall) : null}
+            {walls.map(renderWall)}
             {isGm && draftWallStart ? (
               <Group>
                 <Circle cx={draftWallStart.x} cy={draftWallStart.y} r={9} color="rgba(230,190,106,0.35)" />
@@ -936,25 +1187,18 @@ export function TabletopCanvas({
               </Group>
             ) : null}
 
-            {/* 7. Marcadores de fontes de luz soltas (GM) */}
             {lightElements.map((el) => {
-              const x = dragState?.id === el.id ? dragState.x : Number(el.x);
-              const y = dragState?.id === el.id ? dragState.y : Number(el.y);
+              const ov = dragOverrides[el.id];
+              const x = ov ? ov.x : Number(el.x);
+              const y = ov ? ov.y : Number(el.y);
               const d = el.data_json as unknown as LightData;
               const isSelected = selectedElementId === el.id;
               const c = String(d.color ?? '#F5B54D');
               const enabled = d.enabled !== false;
               return (
                 <Group key={el.id} opacity={enabled ? 0.95 : 0.4}>
-                  <Circle
-                    cx={x}
-                    cy={y}
-                    r={Math.max(12, Number(d.dimCells ?? 6) * Number(scene.grid_size || 64) * 0.16)}
-                    color={c}
-                    opacity={0.14}
-                  />
                   <Circle cx={x} cy={y} r={14} color="#121518" />
-                  <Circle cx={x} cy={y} r={12} color={c} opacity={0.85} />
+                  <Circle cx={x} cy={y} r={11} color={c} opacity={0.9} />
                   {isSelected ? (
                     <Circle cx={x} cy={y} r={16} style="stroke" strokeWidth={3} color="#EDF1F5" />
                   ) : null}
@@ -971,7 +1215,6 @@ export function TabletopCanvas({
               );
             })}
 
-            {/* 8. Camada exclusiva do GM */}
             {gmElements.map((el) => {
               if (el.type === 'token') return renderToken(el, true);
               if (el.type === 'stroke') return renderStroke(el, true);
@@ -990,7 +1233,6 @@ export function TabletopCanvas({
               return null;
             })}
 
-            {/* 9. Régua ativa */}
             {ruler ? (
               <Group>
                 <Line
