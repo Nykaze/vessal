@@ -77,63 +77,30 @@ async function waitForHttp200(url, timeoutMs = 180000) {
 }
 
 function registerOnHomeLab(runtimeVersion, releaseNotes, manifest) {
-  const payload = JSON.stringify({
-    runtime_version: runtimeVersion,
-    platform: 'android',
-    release_notes: releaseNotes,
-    manifest_json: manifest,
-  });
-  const payloadB64 = Buffer.from(payload, 'utf8').toString('base64');
+  const esc = (s) => String(s).replace(/'/g, "''");
+  const sql = [
+    `UPDATE public.app_ota_updates SET is_active = false WHERE platform = 'android' AND runtime_version = '${esc(runtimeVersion)}';`,
+    `INSERT INTO public.app_ota_updates (id, runtime_version, platform, release_notes, manifest_json, is_active) VALUES (`,
+    `  '${esc(manifest.id)}',`,
+    `  '${esc(runtimeVersion)}',`,
+    `  'android',`,
+    `  '${esc(releaseNotes)}',`,
+    `  '${esc(JSON.stringify(manifest))}'::jsonb,`,
+    `  true`,
+    `);`,
+  ].join('\n');
 
-  const remotePy = `
-import base64, json, subprocess, sys
-data = json.loads(base64.b64decode(sys.stdin.read().strip()).decode('utf-8'))
-env = {}
-for line in open('/home/umbrel/vessal-supabase/.env'):
-    line = line.strip()
-    if '=' in line and not line.startswith('#'):
-        k, v = line.split('=', 1)
-        env[k] = v
-def esc(s): return s.replace("'", "''")
-sql = (
-    "UPDATE public.app_ota_updates SET is_active = false "
-    "WHERE platform = 'android' AND runtime_version = '" + esc(data['runtime_version']) + "'; "
-    "INSERT INTO public.app_ota_updates (id, runtime_version, platform, release_notes, manifest_json, is_active) VALUES ("
-    "'" + esc(data['manifest_json']['id']) + "', "
-    "'" + esc(data['runtime_version']) + "', "
-    "'android', "
-    "'" + esc(data['release_notes']) + "', "
-    "'" + esc(json.dumps(data['manifest_json'], separators=(',', ':'))) + "'::jsonb, "
-    "true);"
-)
-p = subprocess.run(
-    ['docker', 'exec', '-i', '-e', 'PGPASSWORD=' + env['POSTGRES_PASSWORD'], 'vessal-db',
-     'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
-    input=sql, text=True, capture_output=True
-)
-if p.returncode != 0:
-    print('ERR_DB', p.returncode, file=sys.stderr)
-    sys.exit(p.returncode)
-print('OTA_DB_OK', data['manifest_json']['id'])
-`;
-  const pyB64 = Buffer.from(remotePy, 'utf8').toString('base64');
-  const out = execFileSync(
-    'ssh',
-    [
-      '-i',
-      SSH_KEY,
-      '-o',
-      'BatchMode=yes',
-      'umbrel@100.74.216.1',
-      `python3 -c "import base64; exec(base64.b64decode('${pyB64}').decode())"`,
-    ],
-    {
-      input: payloadB64,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }
-  );
-  console.log(out.trim());
+  const tmpSql = join(ROOT, '.ota-register.sql');
+  writeFileSync(tmpSql, sql, 'utf8');
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'apply-homelab-migration.mjs'), tmpSql], {
+      cwd: ROOT,
+      stdio: 'inherit',
+    });
+    console.log('OTA_DB_OK', manifest.id);
+  } finally {
+    rmSync(tmpSql, { force: true });
+  }
 }
 
 async function main() {

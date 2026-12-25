@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sparkles, X } from 'lucide-react-native';
 import { colors, radius, spacing, type } from '../../theme/tokens';
 
@@ -10,8 +11,12 @@ export function UpdateNoticeBanner({
   releaseNotes: string;
   onDismiss: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.banner} accessibilityRole="alert">
+    <View
+      style={[styles.banner, { marginTop: Math.max(insets.top, spacing.xs) }]}
+      accessibilityRole="alert"
+    >
       <Sparkles size={16} color={colors.accentPrimary} />
       <View style={styles.copy}>
         <Text style={styles.title}>Vessal atualizado</Text>
