@@ -1,0 +1,573 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  BookOpen,
+  Crown,
+  KeyRound,
+  Plus,
+  Shield,
+  User,
+  Users,
+  X,
+} from 'lucide-react-native';
+import { useAuth } from '../contexts/AuthContext';
+import { useBreakpoint } from '../hooks/useBreakpoint';
+import { CampaignWithRole } from '../types/domain';
+import {
+  createCampaign,
+  joinCampaignByCode,
+  listUserCampaigns,
+} from '../services/campaigns';
+import { Badge, Button, Card, EmptyState, Input, ScreenHeader } from '../ui/primitives';
+import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
+
+export function CampaignsScreen({
+  onOpenCampaign,
+  onOpenProfile,
+}: {
+  onOpenCampaign: (campaign: CampaignWithRole) => void;
+  onOpenProfile: () => void;
+}) {
+  const { user, profile, pendingInviteCode, consumePendingInviteCode } = useAuth();
+  const { isTablet } = useBreakpoint();
+
+  const [campaigns, setCampaigns] = useState<CampaignWithRole[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    const res = await listUserCampaigns(user.id);
+    setLoading(false);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    setCampaigns(res.data);
+    setSelectedId((prev) => {
+      if (prev && res.data.some((c) => c.id === prev)) return prev;
+      return res.data[0]?.id ?? null;
+    });
+  }, [user]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (pendingInviteCode) {
+      const code = consumePendingInviteCode();
+      if (code) {
+        setJoinCode(code);
+        setModalError(null);
+        setShowJoinModal(true);
+      }
+    }
+  }, [pendingInviteCode, consumePendingInviteCode]);
+
+  const handleCreate = async () => {
+    setSubmitting(true);
+    setModalError(null);
+    const res = await createCampaign(newName, newDesc, null);
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setModalError(res.error ?? 'Erro ao criar campanha.');
+      return;
+    }
+    setNewName('');
+    setNewDesc('');
+    setShowCreateModal(false);
+    await load();
+    onOpenCampaign({
+      ...res.data,
+      role: 'gm',
+      member_count: 1,
+      system_name: null,
+    });
+  };
+
+  const handleJoin = async () => {
+    setSubmitting(true);
+    setModalError(null);
+    const res = await joinCampaignByCode(joinCode);
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setModalError(res.error ?? 'Código inválido.');
+      return;
+    }
+    setJoinCode('');
+    setShowJoinModal(false);
+    await load();
+    const fresh = (await listUserCampaigns(user!.id)).data.find((c) => c.id === res.data!.id);
+    onOpenCampaign(
+      fresh ?? {
+        ...res.data,
+        role: 'player',
+        member_count: 1,
+        system_name: null,
+      }
+    );
+  };
+
+  const selectedCampaign = campaigns.find((c) => c.id === selectedId) ?? null;
+
+  const renderCampaignItem = ({ item }: { item: CampaignWithRole }) => {
+    const isGm = item.role === 'gm';
+    const isSelected = isTablet && item.id === selectedId;
+
+    return (
+      <Pressable
+        onPress={() => {
+          if (isTablet) {
+            setSelectedId(item.id);
+          } else {
+            onOpenCampaign(item);
+          }
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Campanha ${item.name}`}
+        style={({ pressed }) => [
+          styles.campaignCard,
+          isSelected && styles.campaignCardSelected,
+          pressed && styles.campaignCardPressed,
+        ]}
+      >
+        <View style={styles.cardTopRow}>
+          <Text style={styles.campaignName} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Badge
+            label={isGm ? 'Mestre' : 'Jogador'}
+            tone={isGm ? 'gm' : 'player'}
+            icon={
+              isGm ? (
+                <Crown size={12} color={colors.gmBadgeText} />
+              ) : (
+                <Shield size={12} color={colors.playerBadgeText} />
+              )
+            }
+          />
+        </View>
+        {item.description ? (
+          <Text style={styles.campaignDesc} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
+        <View style={styles.cardMetaRow}>
+          <View style={styles.metaItem}>
+            <BookOpen size={14} color={colors.textMuted} />
+            <Text style={styles.metaText}>{item.system_name ?? 'Sem sistema vinculado'}</Text>
+          </View>
+          <View style={styles.metaItem}>
+            <Users size={14} color={colors.textMuted} />
+            <Text style={styles.metaText}>
+              {item.member_count} {item.member_count === 1 ? 'membro' : 'membros'}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScreenHeader
+        title="Campanhas"
+        subtitle={profile?.display_name ?? user?.email ?? 'Vessal'}
+        right={
+          <Button
+            label="Perfil"
+            variant="secondary"
+            onPress={onOpenProfile}
+            icon={<User size={iconSize.sm} color={colors.textPrimary} />}
+          />
+        }
+      />
+
+      <View style={styles.actionBar}>
+        <Button
+          label="Nova mesa"
+          onPress={() => {
+            setModalError(null);
+            setShowCreateModal(true);
+          }}
+          style={styles.actionBtn}
+          icon={<Plus size={iconSize.sm} color={colors.textOnAccent} />}
+        />
+        <Button
+          label="Por código"
+          variant="secondary"
+          onPress={() => {
+            setModalError(null);
+            setShowJoinModal(true);
+          }}
+          style={styles.actionBtn}
+          icon={<KeyRound size={iconSize.sm} color={colors.textPrimary} />}
+        />
+      </View>
+
+      {error ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorBannerText}>{error}</Text>
+        </View>
+      ) : null}
+
+      <View style={[styles.mainArea, isTablet && styles.mainAreaTablet]}>
+        <View style={isTablet ? styles.listPaneTablet : styles.listPanePhone}>
+          <FlatList
+            data={campaigns}
+            keyExtractor={(item) => item.id}
+            renderItem={renderCampaignItem}
+            contentContainerStyle={
+              campaigns.length === 0 ? styles.emptyContainer : styles.listContent
+            }
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={load}
+                tintColor={colors.accentPrimary}
+              />
+            }
+            ListEmptyComponent={
+              !loading ? (
+                <EmptyState
+                  icon={<BookOpen size={iconSize.lg} color={colors.accentPrimary} />}
+                  title="Nenhuma campanha por aqui"
+                  description="Crie uma campanha como mestre ou entre em uma mesa existente usando o código de convite."
+                  actionLabel="Criar primeira campanha"
+                  onAction={() => setShowCreateModal(true)}
+                />
+              ) : undefined
+            }
+          />
+        </View>
+
+        {isTablet ? (
+          <View style={styles.detailPaneTablet}>
+            {selectedCampaign ? (
+              <Card style={styles.detailCard}>
+                <View style={styles.cardTopRow}>
+                  <Text style={styles.detailTitle}>{selectedCampaign.name}</Text>
+                  <Badge
+                    label={selectedCampaign.role === 'gm' ? 'Mestre' : 'Jogador'}
+                    tone={selectedCampaign.role === 'gm' ? 'gm' : 'player'}
+                  />
+                </View>
+                <Text style={styles.detailDesc}>
+                  {selectedCampaign.description || 'Sem descrição cadastrada ainda.'}
+                </Text>
+                <View style={styles.detailMetaBox}>
+                  <Text style={styles.metaLabel}>Sistema vinculado</Text>
+                  <Text style={styles.metaValue}>
+                    {selectedCampaign.system_name ?? 'Nenhum (defina na aba Sistema)'}
+                  </Text>
+                </View>
+                <View style={styles.detailMetaBox}>
+                  <Text style={styles.metaLabel}>Código de convite</Text>
+                  <Text style={styles.invitePreview}>{selectedCampaign.invite_code}</Text>
+                </View>
+                <View style={styles.detailMetaBox}>
+                  <Text style={styles.metaLabel}>Membros</Text>
+                  <Text style={styles.metaValue}>{selectedCampaign.member_count}</Text>
+                </View>
+                <Button
+                  label="Abrir mesa"
+                  onPress={() => onOpenCampaign(selectedCampaign)}
+                  icon={<BookOpen size={iconSize.md} color={colors.textOnAccent} />}
+                />
+              </Card>
+            ) : (
+              <EmptyState
+                icon={<BookOpen size={iconSize.lg} color={colors.textMuted} />}
+                title="Selecione uma campanha"
+                description="Escolha uma mesa na lista ao lado para ver os detalhes e abrir."
+              />
+            )}
+          </View>
+        ) : null}
+      </View>
+
+      {/* Modal: Nova Campanha */}
+      <Modal
+        visible={showCreateModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCreateModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Nova campanha</Text>
+              <Pressable
+                onPress={() => setShowCreateModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar"
+                style={styles.closeBtn}
+              >
+                <X size={iconSize.lg} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+            <Input
+              label="Nome da campanha"
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="Ex.: Crônicas de Vice ou Última Natal"
+              maxLength={80}
+            />
+            <Input
+              label="Descrição (opcional)"
+              value={newDesc}
+              onChangeText={setNewDesc}
+              placeholder="Resumo curto da mesa"
+              multiline
+              numberOfLines={3}
+              style={{ minHeight: 84, textAlignVertical: 'top' }}
+            />
+            {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+            <Button
+              label="Criar campanha"
+              loading={submitting}
+              onPress={handleCreate}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Entrar por Código */}
+      <Modal
+        visible={showJoinModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowJoinModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Entrar por código</Text>
+              <Pressable
+                onPress={() => setShowJoinModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar"
+                style={styles.closeBtn}
+              >
+                <X size={iconSize.lg} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+            <Input
+              label="Código de convite"
+              value={joinCode}
+              onChangeText={(v) => setJoinCode(v.toUpperCase())}
+              placeholder="Ex.: A7K9P2QX"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              style={styles.codeInput}
+            />
+            {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+            <Button
+              label="Entrar na campanha"
+              loading={submitting}
+              onPress={handleJoin}
+            />
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.bgBase,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle,
+    backgroundColor: colors.bgBase,
+  },
+  actionBtn: {
+    flex: 1,
+    paddingHorizontal: spacing.sm,
+  },
+  errorBanner: {
+    margin: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSurface,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  errorBannerText: {
+    ...type.caption,
+    color: colors.dangerText,
+  },
+  mainArea: {
+    flex: 1,
+  },
+  mainAreaTablet: {
+    flexDirection: 'row',
+  },
+  listPanePhone: {
+    flex: 1,
+  },
+  listPaneTablet: {
+    width: 360,
+    borderRightWidth: 1,
+    borderRightColor: colors.borderSubtle,
+  },
+  detailPaneTablet: {
+    flex: 1,
+    padding: spacing.xl,
+  },
+  listContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  emptyContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  campaignCard: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  campaignCardSelected: {
+    borderColor: colors.accentPrimary,
+    backgroundColor: '#1E2328',
+  },
+  campaignCardPressed: {
+    opacity: 0.85,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  campaignName: {
+    ...type.heading,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  campaignDesc: {
+    ...type.caption,
+    color: colors.textSecondary,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaText: {
+    ...type.caption,
+    color: colors.textMuted,
+  },
+  detailCard: {
+    gap: spacing.lg,
+    maxWidth: 560,
+  },
+  detailTitle: {
+    ...type.display,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  detailDesc: {
+    ...type.body,
+    color: colors.textSecondary,
+  },
+  detailMetaBox: {
+    gap: 4,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+  },
+  metaLabel: {
+    ...type.caption,
+    color: colors.textMuted,
+  },
+  metaValue: {
+    ...type.bodyStrong,
+    color: colors.textPrimary,
+  },
+  invitePreview: {
+    fontFamily: 'monospace',
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: 2,
+    color: colors.accentPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: colors.bgOverlay,
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: colors.bgSurface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    borderTopWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    ...type.title,
+    color: colors.textPrimary,
+  },
+  closeBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  codeInput: {
+    fontFamily: 'monospace',
+    fontSize: 20,
+    letterSpacing: 2,
+  },
+  modalError: {
+    ...type.caption,
+    color: colors.dangerText,
+  },
+});

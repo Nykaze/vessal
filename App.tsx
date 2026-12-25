@@ -7,11 +7,14 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
-import { HomeScreen } from './src/screens/HomeScreen';
+import { CampaignsScreen } from './src/screens/CampaignsScreen';
+import { CampaignWorkspaceScreen } from './src/screens/CampaignWorkspaceScreen';
+import { CampaignWithRole } from './src/types/domain';
 import { colors } from './src/theme/tokens';
 
 export type RootStackParamList = {
-  Home: undefined;
+  Campaigns: undefined;
+  CampaignWorkspace: { campaign: CampaignWithRole };
   Profile: undefined;
 };
 
@@ -48,9 +51,22 @@ function AppNavigator() {
   return (
     <NavigationContainer theme={vessalNavTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
-        <Stack.Screen name="Home">
+        <Stack.Screen name="Campaigns">
           {({ navigation }) => (
-            <HomeScreen onOpenProfile={() => navigation.navigate('Profile')} />
+            <CampaignsScreen
+              onOpenCampaign={(campaign) =>
+                navigation.navigate('CampaignWorkspace', { campaign })
+              }
+              onOpenProfile={() => navigation.navigate('Profile')}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="CampaignWorkspace">
+          {({ route, navigation }) => (
+            <CampaignWorkspaceScreen
+              initialCampaign={route.params.campaign}
+              onBack={() => navigation.goBack()}
+            />
           )}
         </Stack.Screen>
         <Stack.Screen name="Profile">
