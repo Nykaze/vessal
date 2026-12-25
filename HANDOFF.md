@@ -18,7 +18,16 @@
 
 ## Medidas do APK (comparação)
 - **Anterior (local):** `42.94 MB` (`45,022,913 bytes`), cold start média `522 ms` (`526`, `519`, `521 ms`).
-- **Atual (home lab + cache offline):** `42.94 MB` (`45,024,365 bytes`, `+1.4 KB`), cold start: online `518–521 ms` (primeira pós-install `670 ms`, offline `466–469 ms`; média das 3 execuções iniciais `570 ms`, regime estável `~520 ms`).
+- **Home lab + cache offline:** `42.94 MB` (`45,024,365 bytes`, `+1.4 KB`), cold start: online `518–521 ms` (primeira pós-install `670 ms`, offline `466–469 ms`; média das 3 execuções iniciais `570 ms`, regime estável `~520 ms`).
+- **Atual (ícone definitivo):** `42.76 MB` (`44,836,305 bytes`).
+
+## Ícone definitivo do Vessal
+- Substituído o ícone padrão do Expo pelos 6 arquivos de `vessal-icon` em `assets/` (`icon.png`, `android-icon-foreground.png`, `android-icon-background.png`, `android-icon-monochrome.png`, `splash-icon.png` em `1024x1024`; `favicon.png` em `196x196`).
+- Ajustado `expo.android.adaptiveIcon.backgroundColor` em `app.json` de `#121518` para `#0A0B12` (cor real de `android-icon-background.png`).
+- `android-icon-foreground.png` e `android-icon-monochrome.png` redimensionados para **78%** centralizados em `1024x1024` (`maxR = 308,91 px < 312,89 px` da zona segura de `66dp`), pois as pontas superiores do `V` ficavam a `394,18 px` e seriam cortadas na máscara circular do Android.
+- `android/app/src/main/res/values/colors.xml` (`splashscreen_background`: `#0A0B12`) e os 5 `drawable-*/splashscreen_logo.png` atualizados localmente para o novo logo dourado.
+- Keystore local (`vessal-local.keystore`) recriada fora de `android/` em `~/.android/vessal-local.keystore` (pois `npx expo prebuild --platform android --no-install` limpou `android/` no Expo SDK 58), evitando perda futura em prebuilds.
+- Reinstalado no Galaxy M12 (com autorização do Gabriel para desinstalar a assinatura antiga) e validado visualmente na gaveta de aplicativos (Lawnchair, máscara circular) sem cortes (`docs/screenshots/icone-gaveta.png`).
 
 ## Pendências do Gabriel
 1. Google Cloud Console: criar OAuth Client ID Web com callback `https://taverna-do-mestre.rove-draco.ts.net:8443/auth/v1/callback`, colar `GOTRUE_EXTERNAL_GOOGLE_ENABLED=true`, Client ID e Secret em `/home/umbrel/vessal-supabase/.env` e rodar `docker compose up -d auth`.

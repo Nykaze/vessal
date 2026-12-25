@@ -16,7 +16,7 @@
     "android": {
       "package": "com.vessal.app",
       "adaptiveIcon": {
-        "backgroundColor": "#121518",
+        "backgroundColor": "#0A0B12",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
