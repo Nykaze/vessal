@@ -33,6 +33,7 @@ import { buildDefaultValues } from '../../engine/formula';
 import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CharacterSheet } from '../../components/characters/CharacterSheet';
+import { CharacterInventoryCard } from '../../components/items/CharacterInventoryCard';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
@@ -146,6 +147,17 @@ export function CharactersTab({
         }}
         avatarSlot={renderSheetAvatar?.(selected, (next) =>
           setCharacters((prev) => prev.map((c) => (c.id === next.id ? next : c)))
+        )}
+        inventorySlot={(scope) => (
+          <CharacterInventoryCard
+            campaign={campaign}
+            character={selected}
+            characters={characters}
+            system={system}
+            currentUserId={currentUserId}
+            isGm={isGm}
+            evaluatedScope={scope}
+          />
         )}
       />
     );
@@ -292,6 +304,17 @@ export function CharactersTab({
               }}
               avatarSlot={renderSheetAvatar?.(selected, (next) =>
                 setCharacters((prev) => prev.map((c) => (c.id === next.id ? next : c)))
+              )}
+              inventorySlot={(scope) => (
+                <CharacterInventoryCard
+                  campaign={campaign}
+                  character={selected}
+                  characters={characters}
+                  system={system}
+                  currentUserId={currentUserId}
+                  isGm={isGm}
+                  evaluatedScope={scope}
+                />
               )}
             />
           ) : (

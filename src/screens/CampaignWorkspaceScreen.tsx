@@ -359,7 +359,12 @@ export function CampaignWorkspaceScreen({
                 ]}
               >
                 {renderTabIcon(tab.id, active)}
-                <Text style={[styles.bottomLabel, active && styles.tabLabelActive]}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={[styles.bottomLabel, active && styles.tabLabelActive]}
+                >
                   {tab.label}
                 </Text>
               </Pressable>
@@ -477,12 +482,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+    paddingHorizontal: 2,
   },
   bottomTabActive: {
     backgroundColor: '#262015',
   },
   bottomLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: colors.textSecondary,
   },

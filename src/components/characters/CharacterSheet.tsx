@@ -17,6 +17,7 @@ import {
   Save,
   Trash2,
   User as UserIcon,
+  X,
 } from 'lucide-react-native';
 import {
   BarValue,
@@ -731,20 +732,24 @@ export function CharacterSheet({
         />
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {conflictMsg ? (
-          <ConflictBanner
-            message={conflictMsg}
-            onKeepDraft={handleKeepDraft}
-            onReloadRemote={handleReloadRemote}
-          />
-        ) : null}
-
-        {lastRoll ? (
+      {lastRoll ? (
+        <View style={styles.stickyRollWrap}>
           <Card style={styles.rollResultCard}>
             <View style={styles.fieldHeaderRow}>
-              <Text style={styles.rollExprText}>{lastRoll.expression}</Text>
-              <Text style={styles.rollTotal}>{lastRoll.total}</Text>
+              <Text style={styles.rollExprText} numberOfLines={1}>
+                {lastRoll.expression}
+              </Text>
+              <View style={styles.rollHeaderRight}>
+                <Text style={styles.rollTotal}>{lastRoll.total}</Text>
+                <Pressable
+                  onPress={() => setLastRoll(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar rolagem"
+                  style={styles.rollCloseBtn}
+                >
+                  <X size={16} color={colors.textSecondary} />
+                </Pressable>
+              </View>
             </View>
             <Text style={styles.caption}>
               {lastRoll.rolls
@@ -752,6 +757,16 @@ export function CharacterSheet({
                 .join('  ·  ') || lastRoll.resolvedExpression}
             </Text>
           </Card>
+        </View>
+      ) : null}
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {conflictMsg ? (
+          <ConflictBanner
+            message={conflictMsg}
+            onKeepDraft={handleKeepDraft}
+            onReloadRemote={handleReloadRemote}
+          />
         ) : null}
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -1147,15 +1162,35 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.gmBadgeText,
   },
+  stickyRollWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
   rollResultCard: {
     backgroundColor: '#231D12',
     borderColor: colors.accentPrimary,
     gap: 4,
   },
+  rollHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  rollCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rollExprText: {
     fontFamily: 'monospace',
-    fontSize: 14,
+    fontSize: 13,
     color: colors.gmBadgeText,
+    flex: 1,
   },
   rollTotal: {
     fontSize: 28,
