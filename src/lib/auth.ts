@@ -184,6 +184,31 @@ export async function unlinkProvider(provider: SocialProvider): Promise<{ error:
 }
 
 export async function deleteMyAccount(): Promise<{ error: string | null }> {
+  const { data: userRes } = await supabase.auth.getUser();
+  const uid = userRes.user?.id;
+  if (uid) {
+    // Limpa arquivos do usuário via Storage API (o Postgres bloqueia DELETE direto em storage.objects).
+    const { data: ownedAssets } = await supabase
+      .from('assets')
+      .select('storage_bucket, storage_path, thumb_path')
+      .eq('owner_id', uid);
+    if (ownedAssets && ownedAssets.length > 0) {
+      const byBucket = new Map<string, string[]>();
+      for (const a of ownedAssets) {
+        const b = a.storage_bucket || 'vessal-media';
+        const list = byBucket.get(b) ?? [];
+        if (a.storage_path) list.push(a.storage_path);
+        if (a.thumb_path) list.push(a.thumb_path);
+        byBucket.set(b, list);
+      }
+      for (const [bucket, paths] of byBucket.entries()) {
+        if (paths.length > 0) {
+          await supabase.storage.from(bucket).remove(paths).catch(() => {});
+        }
+      }
+    }
+  }
+
   const { error } = await supabase.rpc('delete_my_account');
   if (error) {
     return { error: error.message };
