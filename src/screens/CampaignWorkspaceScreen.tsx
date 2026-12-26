@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookOpen,
@@ -58,7 +58,8 @@ export function CampaignWorkspaceScreen({
   onBack: () => void;
 }) {
   const { user } = useAuth();
-  const { isTablet } = useBreakpoint();
+  const { isTablet, isLandscape, height } = useBreakpoint();
+  const isShortLandscape = isLandscape && height < 520;
 
   const [campaign, setCampaign] = useState<Campaign>(initialCampaign);
   const [system, setSystem] = useState<RpgSystem | null>(null);
@@ -365,28 +366,44 @@ export function CampaignWorkspaceScreen({
       <View style={[styles.body, isTablet && styles.bodyTablet]}>
         {isTablet ? (
           <View style={styles.sideRail}>
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  onPress={() => handleSelectTab(tab.id)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={tab.label}
-                  style={({ pressed }) => [
-                    styles.railItem,
-                    active && styles.railItemActive,
-                    pressed && styles.tabPressed,
-                  ]}
-                >
-                  {renderTabIcon(tab.id, active)}
-                  <Text style={[styles.railLabel, active && styles.tabLabelActive]}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.sideRailScroll,
+                isShortLandscape && styles.sideRailScrollCompact,
+              ]}
+            >
+              {TABS.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onPress={() => handleSelectTab(tab.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={tab.label}
+                    style={({ pressed }) => [
+                      styles.railItem,
+                      isShortLandscape && styles.railItemCompact,
+                      active && styles.railItemActive,
+                      pressed && styles.tabPressed,
+                    ]}
+                  >
+                    {renderTabIcon(tab.id, active)}
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.railLabel,
+                        isShortLandscape && styles.railLabelCompact,
+                        active && styles.tabLabelActive,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         ) : null}
 
@@ -537,9 +554,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
     borderRightWidth: 1,
     borderRightColor: colors.borderSubtle,
+  },
+  sideRailScroll: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.xs,
     gap: spacing.xs,
+  },
+  sideRailScrollCompact: {
+    paddingVertical: spacing.xs,
+    gap: 4,
   },
   railItem: {
     minHeight: 60,
@@ -548,6 +571,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     paddingHorizontal: spacing.xs,
+  },
+  railItemCompact: {
+    minHeight: 46,
+    gap: 2,
+    paddingVertical: 4,
   },
   railItemActive: {
     backgroundColor: '#262015',
@@ -558,6 +586,10 @@ const styles = StyleSheet.create({
     ...type.caption,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  railLabelCompact: {
+    fontSize: 11,
+    lineHeight: 13,
   },
   content: {
     flex: 1,
