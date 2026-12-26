@@ -1,12 +1,12 @@
 {
-  "id": "196c5d3f-3e4f-439a-9f71-368c930805da",
-  "createdAt": "2026-12-26T00:19:16.069Z",
+  "id": "d27b638a-afc7-48b8-8a01-520a2636a249",
+  "createdAt": "2026-12-26T00:43:45.310Z",
   "runtimeVersion": "1.1.0",
   "launchAsset": {
-    "hash": "ZCwGy5D1wKy-PKN5wWHO9TqCU6n--pzg1Wq6hAki_pE",
-    "key": "8e19040080ad2e0ff9c7e975068c631a",
+    "hash": "7HuwD8nTBYTzsRpZnihSNinpFJkI6RJ1-mfu_cdCZq4",
+    "key": "774d76ebb10598dd5c897de75b4323b7",
     "contentType": "application/javascript",
-    "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/bundle.hbc"
+    "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/bundle.hbc"
   },
   "assets": [
     {
@@ -14,124 +14,124 @@
       "key": "778ffc9fe8773a878e9c30a6304784de",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/778ffc9fe8773a878e9c30a6304784de.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/778ffc9fe8773a878e9c30a6304784de.png"
     },
     {
       "hash": "kGZm3WiTRq2iMs42ia3vkHtCV_obWT8DY40rlJf2SIQ",
       "key": "c79c3606a1cf168006ad3979763c7e0c",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/c79c3606a1cf168006ad3979763c7e0c.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/c79c3606a1cf168006ad3979763c7e0c.png"
     },
     {
       "hash": "_6fuRbdkBbpzkhSVAI99aMneY5X0tpQdsGNGX244IyA",
       "key": "02bc1fa7c0313217bde2d65ccbff40c9",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/02bc1fa7c0313217bde2d65ccbff40c9.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/02bc1fa7c0313217bde2d65ccbff40c9.png"
     },
     {
       "hash": "hM9es7ICUPaeDkczvrTaX0F_BoKJKlrRteYlcHU8IbE",
       "key": "35ba0eaec5a4f5ed12ca16fabeae451d",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/35ba0eaec5a4f5ed12ca16fabeae451d.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/35ba0eaec5a4f5ed12ca16fabeae451d.png"
     },
     {
       "hash": "mtuMXvypMuK3MrKT2oE70uMZUiYwVrzp4lF_7A8LanY",
       "key": "0a328cd9c1afd0afe8e3b1ec5165b1b4",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/0a328cd9c1afd0afe8e3b1ec5165b1b4.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/0a328cd9c1afd0afe8e3b1ec5165b1b4.png"
     },
     {
       "hash": "yGu0he7mh-BsUA_EI09RpnhLRTDCrhHQx2SBEQvOMQU",
       "key": "3cd68ccdb8938e3711da2e8831b85493",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/3cd68ccdb8938e3711da2e8831b85493.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/3cd68ccdb8938e3711da2e8831b85493.png"
     },
     {
       "hash": "0Dpc16Zu8QxRR5FvnVh4stCgpa1G9AWjHNmWfvqlWv0",
       "key": "61ca7e64b7d605716c57706cef640b9a",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/61ca7e64b7d605716c57706cef640b9a.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/61ca7e64b7d605716c57706cef640b9a.png"
     },
     {
       "hash": "q1YT0s5w-mfFkm6DE1NmSUUZn8GV-m_nbF_jzsRS4xo",
       "key": "aff2c65b39a296d4f7e96d0f58169170",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/aff2c65b39a296d4f7e96d0f58169170.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/aff2c65b39a296d4f7e96d0f58169170.png"
     },
     {
       "hash": "xOVOagp95jaqFTN4-8YupKQWlb_t-Af5Dfexj_1zP2c",
       "key": "d8e7601e3df962f83c62371ac14964d8",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/d8e7601e3df962f83c62371ac14964d8.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/d8e7601e3df962f83c62371ac14964d8.png"
     },
     {
       "hash": "IyXFOnPlTEOMu8YN_92LUT1HG6QuL1ZxPvQEuV4Mofw",
       "key": "0747a1317bbe9c6fc340b889ef8ab3ae",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/0747a1317bbe9c6fc340b889ef8ab3ae.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/0747a1317bbe9c6fc340b889ef8ab3ae.png"
     },
     {
       "hash": "sbwYEMoj4sOM12lxxDWR1yYWEGEkDYt5KwV1cZbdtSg",
       "key": "d84e297c3b3e49a614248143d53e40ca",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/d84e297c3b3e49a614248143d53e40ca.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/d84e297c3b3e49a614248143d53e40ca.png"
     },
     {
       "hash": "y9-SE-VfZcSNB2rNhCO3ya7k8bgRAf9slaOMTNioZGE",
       "key": "1190ab078c57159f4245a328118fcd9a",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/1190ab078c57159f4245a328118fcd9a.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/1190ab078c57159f4245a328118fcd9a.png"
     },
     {
       "hash": "0FydMNefRaeOVYWi5-xnxqBqiD3ZE34dUFnoyHszznY",
       "key": "78c625386b4d0690b421eb0fc78f7b9c",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/78c625386b4d0690b421eb0fc78f7b9c.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/78c625386b4d0690b421eb0fc78f7b9c.png"
     },
     {
       "hash": "unIvskv_CkxS5lbN8gXerFxd-F5briv20wcTvVDG1fc",
       "key": "4403c6117ec30c859bc95d70ce4a71d3",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/4403c6117ec30c859bc95d70ce4a71d3.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/4403c6117ec30c859bc95d70ce4a71d3.png"
     },
     {
       "hash": "UwD1C-NlnRfYzuho7E5sDT9OiZRP1YmdPCD2p2egRfU",
       "key": "069d99eb1fa6712c0b9034a58c6b57dd",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/069d99eb1fa6712c0b9034a58c6b57dd.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/069d99eb1fa6712c0b9034a58c6b57dd.png"
     },
     {
       "hash": "bI8Rv9HH4idp3BNcFuzQ4FO7VVVNqIuWEdnPcdEhNvE",
       "key": "c3273c9e5321f20d1e42c2efae2578c4",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/c3273c9e5321f20d1e42c2efae2578c4.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/c3273c9e5321f20d1e42c2efae2578c4.png"
     },
     {
       "hash": "XQdeDCh8T0RBtbXI_H6lzSfBG7YX7OoJdVlVvLGIkIM",
       "key": "286d67d3f74808a60a78d3ebf1a5fb57",
       "contentType": "image/png",
       "fileExtension": ".png",
-      "url": "https://nykaze.github.io/vessal/ota/1.1.0/196c5d3f-3e4f-439a-9f71-368c930805da/assets/286d67d3f74808a60a78d3ebf1a5fb57.png"
+      "url": "https://nykaze.github.io/vessal/ota/1.1.0/d27b638a-afc7-48b8-8a01-520a2636a249/assets/286d67d3f74808a60a78d3ebf1a5fb57.png"
     }
   ],
   "metadata": {},
   "extra": {
-    "releaseNotes": "Correções do teste de estresse: autosave, limites, paisagem, linguagem e conta",
+    "releaseNotes": "Quadro: raio de luz, caixa de texto, centralizar câmera e estado persistente entre abas",
     "expoClient": {
       "name": "Vessal",
       "slug": "vessal",
