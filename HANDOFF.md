@@ -117,7 +117,11 @@
   - `stress-10-notas-autosave.png` e `stress-10b-nota-confirmacao-excluir.png` — Salvamento automático (`Salvo` / `Salvo automaticamente`) e confirmação nomeando consequência
   - `stress-11-perfil-topo.png`, `stress-11-perfil-conta.png`, `stress-11b-excluir-conta-modal.png` — Contador `13/40`, `v1.1.0 (build 2)` e modal forte `Excluir conta` (`EXCLUIR`)
 
-## Correções do Quadro — 3ª Rodada de Estresse (em andamento)
-- `src/engine/boardHelpers.ts` (`normalizeLightRadii`, `layoutBoardTextBox`, `computeCenteredCamera`) e `src/lib/boardViewState.ts` (persistência de câmera, cena, camada, ferramenta e painel aberto/recolhido ao trocar de aba).
-- `TokenLightInspectorModal.tsx`: raio brilhante nunca ultrapassa a penumbra, com aviso visível ao tentar passar ou quando a penumbra é reduzida abaixo do brilho.
-- `TabletopCanvas.tsx` e `BoardTab.tsx`: texto longo quebra/trunca dentro da própria caixa com `clip` e dentro dos limites da cena (`maxLength={160}`), botão flutuante `Centralizar` enquadrando a cena na tela e estado da câmera/camada preservado ao trocar de aba.
+## Correções do Quadro — 3ª Rodada de Estresse (concluídas + OTA ativa ✅)
+- [x] `480f1db` **Código e testes:** `src/engine/boardHelpers.ts` (`normalizeLightRadii`, `layoutBoardTextBox`, `computeCenteredCamera`), `src/lib/boardViewState.ts` (persistência de câmera, cena, camada, ferramenta e painel aberto/recolhido ao trocar de aba), `TokenLightInspectorModal.tsx` (raio brilhante nunca ultrapassa a penumbra, com aviso visível), `TabletopCanvas.tsx` e `BoardTab.tsx` (texto longo quebra/trunca dentro da própria caixa com `clip` e limite `160`, botão flutuante `Centralizar`). Validado em `node --test scripts/test-stress-fixes.mjs` (9/9) e `npx tsc --noEmit` (0 erros).
+- [x] `19a00cc` **Publicação OTA silenciosa (`updateId=d27b638a-afc7-48b8-8a01-520a2636a249`):** 100% entregue pelo ar para `runtime=1.1.0` (HTTP 200 no GitHub Pages e ativa em `public.app_ota_updates`).
+- **Capturas inspecionadas no Galaxy M12 (`docs/screenshots/quadro-*.png`, sem reinstalar APK):**
+  - `quadro-01-luz-limite-brilhante.png` — `Raio brilhante 8 cél.` / `Raio penumbra 8 cél.` com aviso `"Raio brilhante não pode passar da penumbra (8 cél.). Aumente a penumbra primeiro."`
+  - `quadro-02-texto-caixa-e-centralizar.png` — Texto longo quebrando em 4 linhas e truncando com `…` dentro da própria caixa + botão flutuante `Centralizar`
+  - `quadro-03-persistencia-aba-antes.png` e `quadro-04-persistencia-aba-depois.png` — Câmera deslocada, `Mover` e `Camada GM` preservados pixel a pixel após ir em `Fichas` e voltar para `Quadro`
+  - `quadro-05-camera-recentralizada.png` — Cena recentralizada com aviso `Câmera centralizada`
