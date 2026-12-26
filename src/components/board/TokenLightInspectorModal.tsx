@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ImagePlus, Minus, Plus, RotateCw, Trash2, X } from 'lucide-react-native';
 import { LightData, SceneElement, SceneLayer, TokenData } from '../../types/domain';
+import {
+  LIGHT_BRIGHT_MAX,
+  LIGHT_BRIGHT_MIN,
+  LIGHT_DIM_MAX,
+  LIGHT_DIM_MIN,
+  normalizeLightRadii,
+} from '../../engine/boardHelpers';
 import { pickAndUploadImage } from '../../services/media';
 import { Button, Input } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
@@ -96,6 +103,7 @@ export function TokenLightInspectorModal({
   const [lightColor, setLightColor] = useState('#F5B54D');
   const [intensity, setIntensity] = useState(0.9);
   const [flicker, setFlicker] = useState(false);
+  const [lightWarning, setLightWarning] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
@@ -103,13 +111,15 @@ export function TokenLightInspectorModal({
     setLayer(element.layer);
     setAssetId(element.asset_id ?? null);
     setRotation(Number(element.rotation) || 0);
+    setLightWarning(null);
 
     if (element.type === 'light') {
       const d = element.data_json as unknown as LightData;
       setLabel(String(d.label ?? 'Luz'));
       setLightEnabled(d.enabled !== false);
-      setBrightCells(Number(d.brightCells ?? 4));
-      setDimCells(Number(d.dimCells ?? 8));
+      const norm = normalizeLightRadii(Number(d.brightCells ?? 4), Number(d.dimCells ?? 8), 'dim');
+      setBrightCells(norm.brightCells);
+      setDimCells(norm.dimCells);
       setLightColor(String(d.color ?? '#F5B54D'));
       setIntensity(Number(d.intensity ?? 0.9));
       setFlicker(Boolean(d.flicker));
@@ -125,13 +135,32 @@ export function TokenLightInspectorModal({
       setVisionRange(Number(d.vision?.rangeCells ?? 8));
       setDarkvision(Number(d.vision?.darkvisionCells ?? 0));
       setLightEnabled(Boolean(d.light?.enabled));
-      setBrightCells(Number(d.light?.brightCells ?? 4));
-      setDimCells(Number(d.light?.dimCells ?? 8));
+      const norm = normalizeLightRadii(
+        Number(d.light?.brightCells ?? 4),
+        Number(d.light?.dimCells ?? 8),
+        'dim'
+      );
+      setBrightCells(norm.brightCells);
+      setDimCells(norm.dimCells);
       setLightColor(String(d.light?.color ?? '#F5B54D'));
       setIntensity(Number(d.light?.intensity ?? 0.85));
       setFlicker(Boolean(d.light?.flicker));
     }
   }, [element, gridSize]);
+
+  const handleBrightChange = (nextBright: number) => {
+    const res = normalizeLightRadii(nextBright, dimCells, 'bright');
+    setBrightCells(res.brightCells);
+    setDimCells(res.dimCells);
+    setLightWarning(res.warning);
+  };
+
+  const handleDimChange = (nextDim: number) => {
+    const res = normalizeLightRadii(brightCells, nextDim, 'dim');
+    setBrightCells(res.brightCells);
+    setDimCells(res.dimCells);
+    setLightWarning(res.warning);
+  };
 
   if (!element) return null;
 
@@ -311,8 +340,29 @@ export function TokenLightInspectorModal({
               </View>
               {lightEnabled ? (
                 <>
-                  <NumStepper label="Raio brilhante" value={brightCells} min={0} max={24} suffix=" cél." onChange={setBrightCells} />
-                  <NumStepper label="Raio penumbra" value={dimCells} min={1} max={30} suffix=" cél." onChange={setDimCells} />
+                  <NumStepper
+                    label="Raio brilhante"
+                    value={brightCells}
+                    min={LIGHT_BRIGHT_MIN}
+                    max={LIGHT_BRIGHT_MAX}
+                    suffix=" cél."
+                    onChange={handleBrightChange}
+                  />
+                  <NumStepper
+                    label="Raio penumbra"
+                    value={dimCells}
+                    min={LIGHT_DIM_MIN}
+                    max={LIGHT_DIM_MAX}
+                    suffix=" cél."
+                    onChange={handleDimChange}
+                  />
+                  {lightWarning ? (
+                    <Text style={styles.warningText}>{lightWarning}</Text>
+                  ) : brightCells >= dimCells ? (
+                    <Text style={styles.warningText}>
+                      {`Raio brilhante no limite da penumbra (${dimCells} cél.).`}
+                    </Text>
+                  ) : null}
                   <NumStepper label="Intensidade" value={Math.round(intensity * 100)} min={20} max={100} step={10} suffix="%" onChange={(n) => setIntensity(n / 100)} />
                   <View style={styles.switchRow}>
                     <Text style={styles.rowLabel}>Tremulação de chama</Text>
@@ -479,4 +529,11 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   deleteText: { ...type.body, fontWeight: '600', color: colors.dangerText },
+  warningText: {
+    ...type.caption,
+    color: colors.warningText,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    lineHeight: 16,
+  },
 });

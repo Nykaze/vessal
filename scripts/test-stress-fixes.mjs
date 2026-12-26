@@ -11,6 +11,11 @@ import {
 import { rollDiceExpression } from '../src/engine/dice.ts';
 import { findNextTokenSpawnPosition } from '../src/engine/tokenSpawn.ts';
 import { resolveUniqueInitiativeLabel } from '../src/engine/initiative.ts';
+import {
+  computeCenteredCamera,
+  layoutBoardTextBox,
+  normalizeLightRadii,
+} from '../src/engine/boardHelpers.ts';
 
 test('getFieldBounds respeita min/max explicitos e unidade %', () => {
   assert.deepEqual(getFieldBounds({ min: 0, max: 20 }), { min: 0, max: 20 });
@@ -91,4 +96,43 @@ test('resolveUniqueInitiativeLabel numera duplicados automaticamente', () => {
   assert.equal(resolveUniqueInitiativeLabel('Arthur', []), 'Arthur');
   assert.equal(resolveUniqueInitiativeLabel('Arthur', ['Arthur']), 'Arthur (2)');
   assert.equal(resolveUniqueInitiativeLabel('Arthur', ['arthur', 'Arthur (2)']), 'Arthur (3)');
+});
+
+test('normalizeLightRadii impede raio brilhante maior que penumbra com aviso', () => {
+  const blocked = normalizeLightRadii(9, 6, 'bright');
+  assert.equal(blocked.brightCells, 6);
+  assert.equal(blocked.dimCells, 6);
+  assert.equal(blocked.clamped, true);
+  assert.ok(blocked.warning && blocked.warning.includes('penumbra'));
+
+  const shrunk = normalizeLightRadii(8, 5, 'dim');
+  assert.equal(shrunk.brightCells, 5);
+  assert.equal(shrunk.dimCells, 5);
+  assert.equal(shrunk.clamped, true);
+  assert.ok(shrunk.warning && shrunk.warning.includes('ajustado'));
+
+  const valid = normalizeLightRadii(4, 8, 'bright');
+  assert.equal(valid.brightCells, 4);
+  assert.equal(valid.dimCells, 8);
+  assert.equal(valid.warning, null);
+});
+
+test('layoutBoardTextBox quebra palavras longas, trunca acima do limite e fica na cena', () => {
+  const longText = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA texto extra muito longo para testar quebra de linha e truncamento dentro da caixa do quadro tatico';
+  const box = layoutBoardTextBox(longText, 1590, 1190, 1600, 1200);
+  assert.ok(box.lines.length <= 4);
+  assert.equal(box.truncated, true);
+  assert.ok(box.lines[box.lines.length - 1].endsWith('…'));
+  assert.ok(box.boxWidth <= 260);
+  assert.ok(box.boxX >= 8 && box.boxX + box.boxWidth <= 1592);
+  assert.ok(box.boxY >= 8 && box.boxY + box.boxHeight <= 1192);
+});
+
+test('computeCenteredCamera enquadra e centraliza a cena', () => {
+  const cam = computeCenteredCamera(800, 600, 1600, 1200, 16);
+  assert.ok(cam.scale > 0.25 && cam.scale <= 1.2);
+  const centerX = cam.tx + (1600 * cam.scale) / 2;
+  const centerY = cam.ty + (1200 * cam.scale) / 2;
+  assert.ok(Math.abs(centerX - 400) < 0.01);
+  assert.ok(Math.abs(centerY - 300) < 0.01);
 });

@@ -23,6 +23,7 @@ import {
   Hand,
   ImagePlus,
   Layers,
+  LocateFixed,
   Lock,
   Monitor,
   Pencil,
@@ -79,7 +80,13 @@ import {
   updateSceneElement,
 } from '../../services/scenes';
 import { simplifyPolygon, type Point2D } from '../../engine/visibility';
+import { type BoardCamera } from '../../engine/boardHelpers';
 import { findNextTokenSpawnPosition } from '../../engine/tokenSpawn';
+import {
+  getBoardViewState,
+  patchBoardViewState,
+  saveBoardSceneCamera,
+} from '../../lib/boardViewState';
 import { formatCountPt } from '../../utils/pluralize';
 import {
   createSceneWall,
@@ -121,8 +128,12 @@ export function BoardTab({
 }) {
   const { isTablet } = useBreakpoint();
 
+  const savedView = useMemo(() => getBoardViewState(campaign.id), [campaign.id]);
+
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [activeSceneId, setActiveSceneId] = useState<string | null>(campaign.active_scene_id);
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(
+    savedView?.activeSceneId ?? campaign.active_scene_id
+  );
   const [elements, setElements] = useState<SceneElement[]>([]);
   const [walls, setWalls] = useState<SceneWall[]>([]);
   const [exploredFog, setExploredFog] = useState<SceneFogExplored[]>([]);
@@ -132,6 +143,7 @@ export function BoardTab({
   const [displays, setDisplays] = useState<TableDisplay[]>([]);
   const [showDisplaysModal, setShowDisplaysModal] = useState(false);
   const [followCameraEnabled, setFollowCameraEnabled] = useState(true);
+  const [recenterSignal, setRecenterSignal] = useState(0);
 
   const liveChannelRef = React.useRef<SceneLiveChannel | null>(null);
   const displaySendersRef = React.useRef<Map<string, DisplayBroadcastSender>>(new Map());
@@ -146,9 +158,31 @@ export function BoardTab({
   const [mapUrl, setMapUrl] = useState<string | null>(null);
   const [tokenUrls, setTokenUrls] = useState<Record<string, string>>({});
 
-  const [tool, setTool] = useState<BoardTool>('select');
-  const [layer, setLayer] = useState<SceneLayer>('shared');
-  const [toolbarOpen, setToolbarOpen] = useState(true);
+  const [tool, setTool] = useState<BoardTool>(savedView?.tool ?? 'select');
+  const [layer, setLayer] = useState<SceneLayer>(savedView?.layer ?? 'shared');
+  const [toolbarOpen, setToolbarOpen] = useState<boolean>(savedView?.toolbarOpen ?? true);
+
+  useEffect(() => {
+    patchBoardViewState(campaign.id, {
+      activeSceneId,
+      layer,
+      tool,
+      toolbarOpen,
+    });
+  }, [campaign.id, activeSceneId, layer, tool, toolbarOpen]);
+
+  const handleCameraStateChange = useCallback(
+    (cam: BoardCamera) => {
+      if (!activeSceneId) return;
+      saveBoardSceneCamera(campaign.id, activeSceneId, cam);
+    },
+    [campaign.id, activeSceneId]
+  );
+
+  const handleRecenterCamera = () => {
+    setRecenterSignal((n) => n + 1);
+    showSyncNotice('Câmera centralizada');
+  };
   const [selectedEl, setSelectedEl] = useState<SceneElement | null>(null);
   const [selectedWall, setSelectedWall] = useState<SceneWall | null>(null);
 
@@ -1297,6 +1331,9 @@ export function BoardTab({
           onMoveTokenCommit={handleMoveTokenCommit}
           onTokenDragLive={handleTokenDragLive}
           onCameraChange={isGm ? handleCameraChange : undefined}
+          initialCamera={savedView?.cameraByScene?.[activeScene.id] ?? null}
+          recenterSignal={recenterSignal}
+          onCameraStateChange={handleCameraStateChange}
           onVisionPolygonsComputed={handleVisionPolygonsComputed}
           onCreateStroke={handleCreateStroke}
           onCreateFogRect={handleCreateFogRect}
@@ -1337,6 +1374,16 @@ export function BoardTab({
             tone={syncNotice ? 'player' : isGm ? 'gm' : 'neutral'}
           />
         </View>
+
+        <Pressable
+          onPress={handleRecenterCamera}
+          accessibilityRole="button"
+          accessibilityLabel="Centralizar câmera na cena"
+          style={({ pressed }) => [styles.recenterBtn, pressed && { opacity: 0.8 }]}
+        >
+          <LocateFixed size={15} color={colors.textPrimary} />
+          <Text style={styles.recenterText}>Centralizar</Text>
+        </Pressable>
 
         {selectedDoorBar}
       </View>
@@ -1437,6 +1484,9 @@ export function BoardTab({
               placeholder="Ex.: Entrada secreta"
               value={textInput}
               onChangeText={setTextInput}
+              maxLength={160}
+              multiline
+              helper={`${textInput.length}/160 (quebra automática dentro da caixa)`}
             />
             <Button label="Inserir texto" onPress={handleConfirmText} />
           </View>
@@ -1466,7 +1516,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     flexWrap: 'wrap',
-    maxWidth: '92%',
+    maxWidth: '64%',
   },
   floatingToolsBtn: {
     flexDirection: 'row',
@@ -1484,6 +1534,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textOnAccent,
     maxWidth: 180,
+  },
+  recenterBtn: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(26, 31, 36, 0.92)',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  recenterText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textPrimary,
   },
   doorQuickBar: {
     position: 'absolute',

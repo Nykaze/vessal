@@ -116,3 +116,8 @@
   - `stress-09-iniciativa-validacao.png` — Botão `Adicionar` em português e `9999` ajustado visivelmente para `200`
   - `stress-10-notas-autosave.png` e `stress-10b-nota-confirmacao-excluir.png` — Salvamento automático (`Salvo` / `Salvo automaticamente`) e confirmação nomeando consequência
   - `stress-11-perfil-topo.png`, `stress-11-perfil-conta.png`, `stress-11b-excluir-conta-modal.png` — Contador `13/40`, `v1.1.0 (build 2)` e modal forte `Excluir conta` (`EXCLUIR`)
+
+## Correções do Quadro — 3ª Rodada de Estresse (em andamento)
+- `src/engine/boardHelpers.ts` (`normalizeLightRadii`, `layoutBoardTextBox`, `computeCenteredCamera`) e `src/lib/boardViewState.ts` (persistência de câmera, cena, camada, ferramenta e painel aberto/recolhido ao trocar de aba).
+- `TokenLightInspectorModal.tsx`: raio brilhante nunca ultrapassa a penumbra, com aviso visível ao tentar passar ou quando a penumbra é reduzida abaixo do brilho.
+- `TabletopCanvas.tsx` e `BoardTab.tsx`: texto longo quebra/trunca dentro da própria caixa com `clip` e dentro dos limites da cena (`maxLength={160}`), botão flutuante `Centralizar` enquadrando a cena na tela e estado da câmera/camada preservado ao trocar de aba.

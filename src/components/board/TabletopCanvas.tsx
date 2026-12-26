@@ -34,6 +34,11 @@ import {
   isPlayerVisionToken,
   isTokenVisibleToPlayer,
 } from '../../engine/sceneLighting';
+import {
+  type BoardCamera,
+  computeCenteredCamera,
+  layoutBoardTextBox,
+} from '../../engine/boardHelpers';
 import { colors } from '../../theme/tokens';
 
 export type BoardTool =
@@ -73,6 +78,9 @@ interface TabletopCanvasProps {
   onMoveTokenCommit: (el: SceneElement, x: number, y: number) => void;
   onTokenDragLive?: (elId: string, x: number, y: number) => void;
   onCameraChange?: (cam: { centerX: number; centerY: number; scale: number }) => void;
+  initialCamera?: BoardCamera | null;
+  recenterSignal?: number;
+  onCameraStateChange?: (cam: BoardCamera) => void;
   onVisionPolygonsComputed?: (
     polys: { tokenId: string; origin: Point2D; points: Point2D[]; wallSig: string }[]
   ) => void;
@@ -233,6 +241,9 @@ export function TabletopCanvas({
   onMoveTokenCommit,
   onTokenDragLive,
   onCameraChange,
+  initialCamera,
+  recenterSignal = 0,
+  onCameraStateChange,
   onVisionPolygonsComputed,
   onCreateStroke,
   onCreateFogRect,
@@ -241,7 +252,11 @@ export function TabletopCanvas({
   selectedElementId,
 }: TabletopCanvasProps) {
   const [size, setSize] = useState({ width: 360, height: 500 });
-  const [camera, setCamera] = useState({ tx: 24, ty: 24, scale: 0.72 });
+  const [camera, setCamera] = useState<BoardCamera>(
+    () => initialCamera ?? { tx: 24, ty: 24, scale: 0.72 }
+  );
+  const lastSceneIdRef = useRef<string>(scene.id);
+  const lastRecenterRef = useRef<number>(recenterSignal);
   const [dragState, setDragState] = useState<{ id: string; x: number; y: number } | null>(null);
   const [draftStroke, setDraftStroke] = useState<Point[]>([]);
   const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -335,6 +350,27 @@ export function TabletopCanvas({
   }, [hasFlicker]);
 
   useEffect(() => {
+    if (lastSceneIdRef.current !== scene.id) {
+      lastSceneIdRef.current = scene.id;
+      if (initialCamera) {
+        setCamera(initialCamera);
+      } else {
+        setCamera(computeCenteredCamera(size.width, size.height, scene.width, scene.height));
+      }
+    }
+  }, [scene.id, initialCamera, size.width, size.height, scene.width, scene.height]);
+
+  useEffect(() => {
+    if (recenterSignal > 0 && recenterSignal !== lastRecenterRef.current) {
+      lastRecenterRef.current = recenterSignal;
+      const centered = computeCenteredCamera(size.width, size.height, scene.width, scene.height);
+      setCamera(centered);
+      onCameraStateChange?.(centered);
+    }
+  }, [recenterSignal, size.width, size.height, scene.width, scene.height, onCameraStateChange]);
+
+  useEffect(() => {
+    onCameraStateChange?.(camera);
     if (!onCameraChange) return;
     const now = Date.now();
     if (now - lastCamBroadcastAtRef.current < 120) return;
@@ -344,7 +380,7 @@ export function TabletopCanvas({
       centerY: (size.height / 2 - camera.ty) / camera.scale,
       scale: camera.scale,
     });
-  }, [camera, size, onCameraChange]);
+  }, [camera, size, onCameraChange, onCameraStateChange]);
 
   const screenToWorld = (sx: number, sy: number): Point => ({
     x: (sx - camera.tx) / camera.scale,
@@ -392,6 +428,20 @@ export function TabletopCanvas({
   const findTokenOrLightAt = (wx: number, wy: number): SceneElement | null => {
     for (let i = elements.length - 1; i >= 0; i -= 1) {
       const el = elements[i];
+      if (el.type === 'text') {
+        if (!isGm && el.layer === 'gm') continue;
+        const box = layoutBoardTextBox(
+          String(el.data_json.text ?? ''),
+          Number(el.x),
+          Number(el.y),
+          scene.width,
+          scene.height
+        );
+        if (wx >= box.boxX && wx <= box.boxX + box.boxWidth && wy >= box.boxY && wy <= box.boxY + box.boxHeight) {
+          return el;
+        }
+        continue;
+      }
       if (el.type !== 'token' && el.type !== 'light') continue;
       if (el.type === 'light' && !isGm) continue;
       if (!isGm && el.layer === 'gm') continue;
@@ -805,6 +855,58 @@ export function TabletopCanvas({
     );
   };
 
+  const renderTextElement = (el: SceneElement, isGmLayer = false) => {
+    if (!worldTextFont) return null;
+    const raw = String(el.data_json.text ?? '');
+    const layout = layoutBoardTextBox(raw, Number(el.x), Number(el.y), scene.width, scene.height);
+    if (!isRectVisible(layout.boxX, layout.boxY, layout.boxWidth, layout.boxHeight)) return null;
+
+    const isSelected = selectedElementId === el.id;
+    const textColor = String(el.data_json.color ?? (isGmLayer ? '#E6BE6A' : '#EDF1F5'));
+    const borderColor = isSelected ? '#EDF1F5' : isGmLayer ? '#E6BE6A' : '#465360';
+    const clipRect = Skia.XYWHRect(
+      layout.boxX + 4,
+      layout.boxY + 2,
+      Math.max(10, layout.boxWidth - 8),
+      Math.max(10, layout.boxHeight - 4)
+    );
+
+    return (
+      <Group key={el.id}>
+        <Rect
+          x={layout.boxX}
+          y={layout.boxY}
+          width={layout.boxWidth}
+          height={layout.boxHeight}
+          color="rgba(16, 20, 25, 0.88)"
+        />
+        <Rect
+          x={layout.boxX}
+          y={layout.boxY}
+          width={layout.boxWidth}
+          height={layout.boxHeight}
+          style="stroke"
+          strokeWidth={isSelected ? 2.5 : 1.5}
+          color={borderColor}
+        >
+          {isGmLayer ? <DashPathEffect intervals={[6, 4]} /> : null}
+        </Rect>
+        <Group clip={clipRect}>
+          {layout.lines.map((line, idx) => (
+            <SkiaText
+              key={`${el.id}-l-${idx}`}
+              x={layout.boxX + 10}
+              y={layout.boxY + 8 + 16 + idx * 22}
+              text={line}
+              font={worldTextFont}
+              color={textColor}
+            />
+          ))}
+        </Group>
+      </Group>
+    );
+  };
+
   const renderToken = (el: SceneElement, isGmLayer = false) => {
     const ov = dragOverrides[el.id];
     const x = ov ? ov.x : Number(el.x);
@@ -1079,21 +1181,7 @@ export function TabletopCanvas({
                 strokeJoin="round"
               />
             ) : null}
-            {sharedTexts.map((el) => {
-              const x = Number(el.x);
-              const y = Number(el.y);
-              if (!isRectVisible(x, y - 24, 240, 48) || !worldTextFont) return null;
-              return (
-                <SkiaText
-                  key={el.id}
-                  x={x}
-                  y={y}
-                  text={String(el.data_json.text ?? '')}
-                  font={worldTextFont}
-                  color={String(el.data_json.color ?? '#EDF1F5')}
-                />
-              );
-            })}
+            {sharedTexts.map((el) => renderTextElement(el, false))}
             {sharedTokens.map((el) => renderToken(el, false))}
 
             {/* 4. LUZES E ESCURIDÃO (parando nas paredes) */}
@@ -1279,18 +1367,7 @@ export function TabletopCanvas({
             {gmElements.map((el) => {
               if (el.type === 'token') return renderToken(el, true);
               if (el.type === 'stroke') return renderStroke(el, true);
-              if (el.type === 'text' && worldTextFont) {
-                return (
-                  <SkiaText
-                    key={el.id}
-                    x={Number(el.x)}
-                    y={Number(el.y)}
-                    text={String(el.data_json.text ?? '')}
-                    font={worldTextFont}
-                    color="#E6BE6A"
-                  />
-                );
-              }
+              if (el.type === 'text') return renderTextElement(el, true);
               return null;
             })}
 
