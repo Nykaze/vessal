@@ -38,6 +38,15 @@ import {
   formatRollHuman,
   humanizeIdentifier,
 } from '../../engine/formulaExplain';
+import {
+  BAR_MAX,
+  BAR_MIN,
+  SKILL_OTHER_MAX,
+  SKILL_OTHER_MIN,
+  clampNumberWithNotice,
+  evaluateBarBounds,
+  getFieldBounds,
+} from '../../engine/bounds';
 import { rollDiceExpression, DiceRollResult } from '../../engine/dice';
 import {
   deleteCharacter,
@@ -102,6 +111,7 @@ export function CharacterSheet({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [listDrafts, setListDrafts] = useState<Record<string, string>>({});
   const [skillQueries, setSkillQueries] = useState<Record<string, string>>({});
+  const [fieldWarnings, setFieldWarnings] = useState<Record<string, string | null>>({});
 
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -278,11 +288,28 @@ export function CharacterSheet({
 
     if (field.type === 'number') {
       const num = Number(raw ?? 0);
+      const bounds = getFieldBounds(field);
+      const warning = fieldWarnings[field.id];
       const rollExplainOpen = Boolean(expandedIds[`roll_${field.id}`]);
       const rollHelpText =
         field.rollExpression && rollExplainOpen
           ? explainRollExpressionHuman(field.rollExpression, evaluated.scope, fieldLabels)
           : null;
+
+      const applyNumberValue = (nextVal: number) => {
+        const checked = clampNumberWithNotice(
+          nextVal,
+          bounds.min,
+          bounds.max,
+          field.label,
+          field.unit
+        );
+        setFieldValue(field.id, checked.value);
+        setFieldWarnings((prev) => ({
+          ...prev,
+          [field.id]: checked.warning,
+        }));
+      };
 
       if (compact) {
         return (
@@ -307,9 +334,9 @@ export function CharacterSheet({
 
             <View style={styles.attrCompactStepper}>
               <Pressable
-                disabled={!canEdit}
-                onPress={() => setFieldValue(field.id, num - 1)}
-                style={styles.attrCompactBtn}
+                disabled={!canEdit || num <= bounds.min}
+                onPress={() => applyNumberValue(num - 1)}
+                style={[styles.attrCompactBtn, (!canEdit || num <= bounds.min) && styles.btnDisabledDim]}
                 accessibilityLabel={`Diminuir ${field.label}`}
               >
                 <Minus size={16} color={colors.textPrimary} />
@@ -319,21 +346,31 @@ export function CharacterSheet({
                 keyboardType="numeric"
                 value={String(num)}
                 onChangeText={(t) => {
+                  if (t.trim() === '' || t.trim() === '-') return;
                   const parsed = Number.parseFloat(t.replace(',', '.'));
-                  setFieldValue(field.id, Number.isFinite(parsed) ? parsed : 0);
+                  if (!Number.isFinite(parsed)) {
+                    setFieldWarnings((prev) => ({
+                      ...prev,
+                      [field.id]: `${field.label}: digite um número entre ${bounds.min} e ${bounds.max}.`,
+                    }));
+                    return;
+                  }
+                  applyNumberValue(parsed);
                 }}
                 accessibilityLabel={field.label}
                 style={styles.attrCompactValue}
               />
               <Pressable
-                disabled={!canEdit}
-                onPress={() => setFieldValue(field.id, num + 1)}
-                style={styles.attrCompactBtn}
+                disabled={!canEdit || num >= bounds.max}
+                onPress={() => applyNumberValue(num + 1)}
+                style={[styles.attrCompactBtn, (!canEdit || num >= bounds.max) && styles.btnDisabledDim]}
                 accessibilityLabel={`Aumentar ${field.label}`}
               >
                 <Plus size={16} color={colors.textPrimary} />
               </Pressable>
             </View>
+
+            {warning ? <Text style={styles.warningText}>{warning}</Text> : null}
 
             {field.rollExpression ? (
               <Pressable
@@ -389,9 +426,9 @@ export function CharacterSheet({
           ) : null}
           <View style={styles.stepperRow}>
             <Pressable
-              disabled={!canEdit}
-              onPress={() => setFieldValue(field.id, num - 1)}
-              style={styles.stepperBtn}
+              disabled={!canEdit || num <= bounds.min}
+              onPress={() => applyNumberValue(num - 1)}
+              style={[styles.stepperBtn, (!canEdit || num <= bounds.min) && styles.btnDisabledDim]}
               accessibilityLabel={`Diminuir ${field.label}`}
             >
               <Minus size={18} color={colors.textPrimary} />
@@ -401,20 +438,29 @@ export function CharacterSheet({
               keyboardType="numeric"
               value={String(num)}
               onChangeText={(t) => {
+                if (t.trim() === '' || t.trim() === '-') return;
                 const parsed = Number.parseFloat(t.replace(',', '.'));
-                setFieldValue(field.id, Number.isFinite(parsed) ? parsed : 0);
+                if (!Number.isFinite(parsed)) {
+                  setFieldWarnings((prev) => ({
+                    ...prev,
+                    [field.id]: `${field.label}: digite um número entre ${bounds.min} e ${bounds.max}.`,
+                  }));
+                  return;
+                }
+                applyNumberValue(parsed);
               }}
               style={styles.stepperValue}
             />
             <Pressable
-              disabled={!canEdit}
-              onPress={() => setFieldValue(field.id, num + 1)}
-              style={styles.stepperBtn}
+              disabled={!canEdit || num >= bounds.max}
+              onPress={() => applyNumberValue(num + 1)}
+              style={[styles.stepperBtn, (!canEdit || num >= bounds.max) && styles.btnDisabledDim]}
               accessibilityLabel={`Aumentar ${field.label}`}
             >
               <Plus size={18} color={colors.textPrimary} />
             </Pressable>
           </View>
+          {warning ? <Text style={styles.warningText}>{warning}</Text> : null}
         </View>
       );
     }
@@ -426,6 +472,14 @@ export function CharacterSheet({
       const maxVal = field.maxFormula ? (evaluated.barMax[field.id] ?? bar.max) : bar.max;
       const pct = maxVal > 0 ? Math.max(0, Math.min(100, (bar.current / maxVal) * 100)) : 0;
       const maxOpen = Boolean(expandedIds[`barmax_${field.id}`]);
+      const barCheck = evaluateBarBounds(bar.current, maxVal, field.label);
+      const barWarning = fieldWarnings[field.id] ?? (bar.current > maxVal ? barCheck.warning : null);
+
+      const applyBarValue = (nextCur: number, nextMax: number) => {
+        const res = evaluateBarBounds(nextCur, nextMax, field.label);
+        setFieldValue(field.id, { current: res.current, max: res.max });
+        setFieldWarnings((prev) => ({ ...prev, [field.id]: res.warning }));
+      };
 
       return (
         <View key={field.id} style={styles.fieldCard}>
@@ -464,11 +518,9 @@ export function CharacterSheet({
           </View>
           <View style={styles.stepperRow}>
             <Pressable
-              disabled={!canEdit}
-              onPress={() =>
-                setFieldValue(field.id, { current: Math.max(0, bar.current - 1), max: maxVal })
-              }
-              style={styles.stepperBtn}
+              disabled={!canEdit || bar.current <= BAR_MIN}
+              onPress={() => applyBarValue(bar.current - 1, maxVal)}
+              style={[styles.stepperBtn, (!canEdit || bar.current <= BAR_MIN) && styles.btnDisabledDim]}
               accessibilityLabel={`Reduzir ${field.label}`}
             >
               <Minus size={18} color={colors.textPrimary} />
@@ -478,11 +530,16 @@ export function CharacterSheet({
               keyboardType="numeric"
               value={String(bar.current)}
               onChangeText={(t) => {
+                if (t.trim() === '') return;
                 const parsed = Number.parseInt(t, 10);
-                setFieldValue(field.id, {
-                  current: Number.isFinite(parsed) ? parsed : 0,
-                  max: maxVal,
-                });
+                if (!Number.isFinite(parsed)) {
+                  setFieldWarnings((prev) => ({
+                    ...prev,
+                    [field.id]: `${field.label}: use um número entre ${BAR_MIN} e ${BAR_MAX}.`,
+                  }));
+                  return;
+                }
+                applyBarValue(parsed, maxVal);
               }}
               style={styles.stepperValue}
             />
@@ -492,29 +549,33 @@ export function CharacterSheet({
                 keyboardType="numeric"
                 value={String(bar.max)}
                 onChangeText={(t) => {
+                  if (t.trim() === '') return;
                   const parsed = Number.parseInt(t, 10);
-                  setFieldValue(field.id, {
-                    current: bar.current,
-                    max: Number.isFinite(parsed) ? Math.max(0, parsed) : 0,
-                  });
+                  if (!Number.isFinite(parsed)) {
+                    setFieldWarnings((prev) => ({
+                      ...prev,
+                      [field.id]: `${field.label} (máximo): use um número entre ${BAR_MIN} e ${BAR_MAX}.`,
+                    }));
+                    return;
+                  }
+                  applyBarValue(bar.current, parsed);
                 }}
                 accessibilityLabel={`Máximo de ${field.label}`}
                 style={[styles.stepperValue, styles.maxInput]}
               />
             ) : null}
             <Pressable
-              disabled={!canEdit}
-              onPress={() =>
-                setFieldValue(field.id, { current: bar.current + 1, max: maxVal })
-              }
-              style={styles.stepperBtn}
+              disabled={!canEdit || bar.current >= BAR_MAX}
+              onPress={() => applyBarValue(bar.current + 1, maxVal)}
+              style={[styles.stepperBtn, (!canEdit || bar.current >= BAR_MAX) && styles.btnDisabledDim]}
               accessibilityLabel={`Aumentar ${field.label}`}
             >
               <Plus size={18} color={colors.textPrimary} />
             </Pressable>
           </View>
+          {barWarning ? <Text style={styles.warningText}>{barWarning}</Text> : null}
           {!field.maxFormula ? (
-            <Text style={styles.monoTiny}>Atual / Máximo editáveis</Text>
+            <Text style={styles.monoTiny}>Atual / Máximo editáveis (0 a {BAR_MAX})</Text>
           ) : null}
         </View>
       );
@@ -791,8 +852,20 @@ export function CharacterSheet({
                     keyboardType="numeric"
                     value={String(other)}
                     onChangeText={(t) => {
+                      if (t.trim() === '' || t.trim() === '-') return;
                       const parsed = Number.parseInt(t, 10);
-                      updateEntry({ other: Number.isFinite(parsed) ? parsed : 0 });
+                      if (!Number.isFinite(parsed)) return;
+                      const checked = clampNumberWithNotice(
+                        parsed,
+                        SKILL_OTHER_MIN,
+                        SKILL_OTHER_MAX,
+                        `Outros (${sk.label})`
+                      );
+                      updateEntry({ other: checked.value });
+                      setFieldWarnings((prev) => ({
+                        ...prev,
+                        [`skill_other_${sk.id}`]: checked.warning,
+                      }));
                     }}
                     accessibilityLabel={`Outros bônus de ${sk.label}`}
                     placeholder="0"
@@ -800,6 +873,9 @@ export function CharacterSheet({
                     style={styles.skillOtherInput}
                   />
                 </View>
+                {fieldWarnings[`skill_other_${sk.id}`] ? (
+                  <Text style={styles.warningText}>{fieldWarnings[`skill_other_${sk.id}`]}</Text>
+                ) : null}
               </View>
             );
           })}
@@ -1384,6 +1460,14 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  btnDisabledDim: {
+    opacity: 0.35,
+  },
+  warningText: {
+    ...type.caption,
+    color: colors.warningText,
+    lineHeight: 16,
   },
   attrCompactValue: {
     flex: 1,

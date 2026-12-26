@@ -33,6 +33,10 @@ import {
   transferCampaignItem,
   updateCampaignItem,
 } from '../../services/items';
+import {
+  ITEM_QTY_MAX,
+  ITEM_QTY_MIN,
+} from '../../engine/bounds';
 import { AssetImage } from '../common/AssetImage';
 import { ItemEditorModal } from './ItemEditorModal';
 import { Badge, Button, Card } from '../../ui/primitives';
@@ -146,7 +150,11 @@ export function CharacterInventoryCard({
   };
 
   const handleStepQty = async (it: CampaignItem, delta: number) => {
-    const nextQty = Math.max(0, Math.round((it.quantity + delta) * 100) / 100);
+    const nextQty = Math.min(
+      ITEM_QTY_MAX,
+      Math.max(ITEM_QTY_MIN, Math.round((it.quantity + delta) * 100) / 100)
+    );
+    if (nextQty === it.quantity) return;
     setAllItems((prev) =>
       prev.map((row) => (row.id === it.id ? { ...row, quantity: nextQty } : row))
     );
@@ -304,16 +312,18 @@ export function CharacterInventoryCard({
                   <View style={styles.itemActions}>
                     <View style={styles.stepper}>
                       <Pressable
+                        disabled={it.quantity <= ITEM_QTY_MIN}
                         onPress={() => handleStepQty(it, -1)}
-                        style={styles.stepBtn}
+                        style={[styles.stepBtn, it.quantity <= ITEM_QTY_MIN && { opacity: 0.35 }]}
                         accessibilityLabel={`Diminuir quantidade de ${it.name}`}
                       >
                         <Minus size={14} color={colors.textPrimary} />
                       </Pressable>
                       <Text style={styles.stepValue}>{formatNumPt(it.quantity)}</Text>
                       <Pressable
+                        disabled={it.quantity >= ITEM_QTY_MAX}
                         onPress={() => handleStepQty(it, 1)}
-                        style={styles.stepBtn}
+                        style={[styles.stepBtn, it.quantity >= ITEM_QTY_MAX && { opacity: 0.35 }]}
                         accessibilityLabel={`Aumentar quantidade de ${it.name}`}
                       >
                         <Plus size={14} color={colors.textPrimary} />

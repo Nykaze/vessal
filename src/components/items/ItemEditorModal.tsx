@@ -9,6 +9,13 @@ import {
   SystemInventoryConfig,
 } from '../../types/domain';
 import { pickAndUploadImage } from '../../services/media';
+import {
+  ITEM_QTY_MAX,
+  ITEM_QTY_MIN,
+  ITEM_WEIGHT_MAX,
+  ITEM_WEIGHT_MIN,
+  clampNumberWithNotice,
+} from '../../engine/bounds';
 import { AssetImage } from '../common/AssetImage';
 import { Button, Input } from '../../ui/primitives';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
@@ -61,6 +68,7 @@ export function ItemEditorModal({
   const [visibility, setVisibility] = useState<CharacterVisibility>('campaign');
   const [ownerCharacterId, setOwnerCharacterId] = useState<string | null>(null);
   const [extraValues, setExtraValues] = useState<Record<string, unknown>>({});
+  const [numWarning, setNumWarning] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -95,6 +103,7 @@ export function ItemEditorModal({
       }
       setExtraValues(defaults);
     }
+    setNumWarning(null);
   }, [visible, item, defaultOwnerCharacterId]);
 
   const handleUploadImage = async () => {
@@ -118,14 +127,33 @@ export function ItemEditorModal({
       Alert.alert('Nome obrigatório', 'Informe o nome do item.');
       return;
     }
-    const qty = Number.parseFloat(quantityText.replace(',', '.'));
-    const wt = Number.parseFloat(weightText.replace(',', '.'));
+    const rawQty = Number.parseFloat(quantityText.replace(',', '.'));
+    const rawWt = Number.parseFloat(weightText.replace(',', '.'));
+    const qtyCheck = clampNumberWithNotice(
+      Number.isFinite(rawQty) ? rawQty : NaN,
+      ITEM_QTY_MIN,
+      ITEM_QTY_MAX,
+      'Quantidade'
+    );
+    const wtCheck = clampNumberWithNotice(
+      Number.isFinite(rawWt) ? rawWt : NaN,
+      ITEM_WEIGHT_MIN,
+      ITEM_WEIGHT_MAX,
+      weightLabel
+    );
+    if (qtyCheck.clamped || wtCheck.clamped) {
+      setQuantityText(String(qtyCheck.value));
+      setWeightText(String(wtCheck.value));
+      setNumWarning([qtyCheck.warning, wtCheck.warning].filter(Boolean).join(' '));
+      return;
+    }
+    setNumWarning(null);
     setSaving(true);
     await onSave({
       name: name.trim(),
       category: category.trim(),
-      quantity: Number.isFinite(qty) && qty >= 0 ? qty : 1,
-      weight: Number.isFinite(wt) && wt >= 0 ? wt : 0,
+      quantity: qtyCheck.value,
+      weight: wtCheck.value,
       description,
       image_asset_id: imageAssetId,
       visibility: isGm ? visibility : visibility === 'gm_only' ? 'owner' : visibility,
@@ -247,7 +275,18 @@ export function ItemEditorModal({
                   label="Quantidade"
                   keyboardType="numeric"
                   value={quantityText}
-                  onChangeText={setQuantityText}
+                  onChangeText={(t) => {
+                    setQuantityText(t);
+                    if (t.trim() === '') return;
+                    const parsed = Number.parseFloat(t.replace(',', '.'));
+                    if (Number.isFinite(parsed) && (parsed < ITEM_QTY_MIN || parsed > ITEM_QTY_MAX)) {
+                      const check = clampNumberWithNotice(parsed, ITEM_QTY_MIN, ITEM_QTY_MAX, 'Quantidade');
+                      setQuantityText(String(check.value));
+                      setNumWarning(check.warning);
+                    } else if (numWarning?.startsWith('Quantidade')) {
+                      setNumWarning(null);
+                    }
+                  }}
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -255,10 +294,22 @@ export function ItemEditorModal({
                   label={weightLabel}
                   keyboardType="numeric"
                   value={weightText}
-                  onChangeText={setWeightText}
+                  onChangeText={(t) => {
+                    setWeightText(t);
+                    if (t.trim() === '') return;
+                    const parsed = Number.parseFloat(t.replace(',', '.'));
+                    if (Number.isFinite(parsed) && (parsed < ITEM_WEIGHT_MIN || parsed > ITEM_WEIGHT_MAX)) {
+                      const check = clampNumberWithNotice(parsed, ITEM_WEIGHT_MIN, ITEM_WEIGHT_MAX, weightLabel);
+                      setWeightText(String(check.value));
+                      setNumWarning(check.warning);
+                    } else if (numWarning?.startsWith(weightLabel)) {
+                      setNumWarning(null);
+                    }
+                  }}
                 />
               </View>
             </View>
+            {numWarning ? <Text style={styles.warningText}>{numWarning}</Text> : null}
 
             <Input
               label="Descrição"
@@ -375,6 +426,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   uploadText: { ...type.bodyStrong, fontSize: 14, color: colors.textPrimary },
+  warningText: { ...type.caption, color: colors.warningText, lineHeight: 16 },
   numRow: { flexDirection: 'row', gap: spacing.sm },
   label: { ...type.caption, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

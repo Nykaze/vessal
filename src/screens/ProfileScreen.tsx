@@ -14,6 +14,7 @@ import {
 import { pickAndUploadImage } from '../services/media';
 import { AssetImage } from '../components/common/AssetImage';
 import { Badge, Button, Card, Input, ScreenHeader } from '../ui/primitives';
+import { DISPLAY_NAME_MAX } from '../engine/bounds';
 import { APP_VERSION, APP_VERSION_CODE } from '../config/appVersion';
 import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
 
@@ -136,11 +137,17 @@ export function ProfileScreen({
           </View>
 
           <Input
-            label="Nome de exibição"
+            label={`Nome de exibição (${name.length}/${DISPLAY_NAME_MAX})`}
             value={name}
-            onChangeText={setName}
+            onChangeText={(t) => {
+              const clipped = t.slice(0, DISPLAY_NAME_MAX);
+              setName(clipped);
+              if (error && clipped.trim().length >= 1 && clipped.trim().length <= DISPLAY_NAME_MAX) {
+                setError(null);
+              }
+            }}
             placeholder="Como o grupo te vê"
-            maxLength={80}
+            maxLength={DISPLAY_NAME_MAX}
           />
 
           {error ? <Text style={styles.errorText}>{error}</Text> : null}

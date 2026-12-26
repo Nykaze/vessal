@@ -1,4 +1,5 @@
 import { evaluateFormula, type FormulaScope } from './formula.ts';
+import { DICE_MODIFIER_LIMIT } from './bounds.ts';
 
 /**
  * Motor seguro de rolagem de dados (100% genérico, sem regras de sistema fixas).
@@ -40,10 +41,10 @@ function rollSinglePool(
   rng: () => number
 ): DiceTermResult {
   if (!Number.isFinite(count) || count < 1 || count > MAX_DICE) {
-    throw new Error(`Quantidade de dados inválida em "${label}" (1 a ${MAX_DICE}).`);
+    throw new Error(`Use de 1 a ${MAX_DICE} dados por vez. Ex.: 2d6 + 3 ou 1d20.`);
   }
   if (!Number.isFinite(sides) || sides < 2 || sides > MAX_SIDES) {
-    throw new Error(`Faces inválidas em "${label}" (2 a ${MAX_SIDES}).`);
+    throw new Error(`Cada dado deve ter de 2 a ${MAX_SIDES} lados. Ex.: 1d20, 2d6 ou 1d100.`);
   }
 
   const values: number[] = [];
@@ -56,7 +57,7 @@ function rollSinglePool(
 
   if (keepMode && keepCount !== undefined) {
     if (keepCount < 1 || keepCount > count) {
-      throw new Error(`Manter ${keepCount} inválido em "${label}".`);
+      throw new Error(`Não dá para manter ${keepCount} de ${count} dados. Ex.: 4d6kh3.`);
     }
     const indexed = values.map((v, idx) => ({ v, idx }));
     indexed.sort((a, b) => (keepMode.toLowerCase() === 'kh' ? b.v - a.v : a.v - b.v));
@@ -150,50 +151,78 @@ export function rollDiceExpression(
 ): DiceRollResult {
   const trimmed = expression.trim();
   if (!trimmed) {
-    throw new Error('Informe uma expressão de dados (ex.: 2d6+forca).');
+    throw new Error('Digite uma rolagem antes de rolar. Ex.: 1d20 + 5 ou 2d6.');
   }
   if (trimmed.length > 160) {
-    throw new Error('Expressão longa demais (máx. 160 caracteres).');
+    throw new Error('Rolagem longa demais (máximo de 160 caracteres). Ex.: 2d6 + 3.');
   }
 
   const rolls: DiceTermResult[] = [];
 
-  // 1. Expande dpool(expr, faces)
-  let working = expandDpoolCalls(trimmed, scope, rng, rolls);
+  try {
+    // 1. Expande dpool(expr, faces)
+    let working = expandDpoolCalls(trimmed, scope, rng, rolls);
 
-  // 2. Expande contagem dinâmica {expr}dY(kh|kl)K
-  working = working.replace(
-    DYNAMIC_DICE_PATTERN,
-    (match, countExpr: string, sidesStr: string, keepMode?: string, keepCountStr?: string) => {
-      const count = Math.round(evaluateFormula(countExpr, scope));
-      const sides = Number.parseInt(sidesStr, 10);
-      const keepCount = keepCountStr ? Number.parseInt(keepCountStr, 10) : undefined;
-      const result = rollSinglePool(match, count, sides, keepMode, keepCount, rng);
-      rolls.push(result);
-      return `(${result.subtotal})`;
+    // 2. Expande contagem dinâmica {expr}dY(kh|kl)K
+    working = working.replace(
+      DYNAMIC_DICE_PATTERN,
+      (match, countExpr: string, sidesStr: string, keepMode?: string, keepCountStr?: string) => {
+        const count = Math.round(evaluateFormula(countExpr, scope));
+        const sides = Number.parseInt(sidesStr, 10);
+        const keepCount = keepCountStr ? Number.parseInt(keepCountStr, 10) : undefined;
+        const result = rollSinglePool(match, count, sides, keepMode, keepCount, rng);
+        rolls.push(result);
+        return `(${result.subtotal})`;
+      }
+    );
+
+    // 3. Expande notação clássica NdY(kh|kl)K
+    const resolved = working.replace(
+      DICE_PATTERN,
+      (match, countStr: string, sidesStr: string, keepMode?: string, keepCountStr?: string) => {
+        const count = countStr ? Number.parseInt(countStr, 10) : 1;
+        const sides = Number.parseInt(sidesStr, 10);
+        const keepCount = keepCountStr ? Number.parseInt(keepCountStr, 10) : undefined;
+        const result = rollSinglePool(match, count, sides, keepMode, keepCount, rng);
+        rolls.push(result);
+        return `(${result.subtotal})`;
+      }
+    );
+
+    // 3.5. Impede modificadores absurdos fora de termos de dado
+    const numberMatches = resolved.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
+    for (const numStr of numberMatches) {
+      const n = Number(numStr);
+      if (Number.isFinite(n) && Math.abs(n) > DICE_MODIFIER_LIMIT) {
+        throw new Error(
+          `Modificador fora do limite permitido (-${DICE_MODIFIER_LIMIT} a +${DICE_MODIFIER_LIMIT}). Ex.: 1d20 + 5.`
+        );
+      }
     }
-  );
 
-  // 3. Expande notação clássica NdY(kh|kl)K
-  const resolved = working.replace(
-    DICE_PATTERN,
-    (match, countStr: string, sidesStr: string, keepMode?: string, keepCountStr?: string) => {
-      const count = countStr ? Number.parseInt(countStr, 10) : 1;
-      const sides = Number.parseInt(sidesStr, 10);
-      const keepCount = keepCountStr ? Number.parseInt(keepCountStr, 10) : undefined;
-      const result = rollSinglePool(match, count, sides, keepMode, keepCount, rng);
-      rolls.push(result);
-      return `(${result.subtotal})`;
+    // 4. Avalia expressão final substituindo nomes de campos com o interpretador seguro
+    const total = evaluateFormula(resolved, scope);
+    if (!Number.isFinite(total) || Math.abs(total) > 100000) {
+      throw new Error('Resultado fora do limite permitido. Use algo como 1d20 + 5 ou 2d6.');
     }
-  );
 
-  // 4. Avalia expressão final substituindo nomes de campos com o interpretador seguro
-  const total = evaluateFormula(resolved, scope);
-
-  return {
-    expression: trimmed,
-    resolvedExpression: resolved,
-    rolls,
-    total,
-  };
+    return {
+      expression: trimmed,
+      resolvedExpression: resolved,
+      rolls,
+      total,
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '';
+    if (
+      msg.includes('Ex.:') ||
+      msg.includes('limite permitido') ||
+      msg.includes('lados') ||
+      msg.includes('dados por vez') ||
+      msg.includes('manter')
+    ) {
+      throw e;
+    }
+    throw new Error('Não entendi essa rolagem. Use algo como 1d20 + 5, 2d6 ou 4d6kh3.');
+  }
 }

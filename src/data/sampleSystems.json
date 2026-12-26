@@ -24,11 +24,11 @@
           "id": "atributos",
           "title": "Atributos",
           "fields": [
-            { "id": "direcao", "label": "Direção", "type": "number", "defaultValue": 2, "rollExpression": "2d6 + direcao" },
-            { "id": "tiro", "label": "Tiro", "type": "number", "defaultValue": 2, "rollExpression": "2d6 + tiro" },
-            { "id": "labia", "label": "Lábia", "type": "number", "defaultValue": 1, "rollExpression": "2d6 + labia" },
-            { "id": "furtividade", "label": "Furtividade", "type": "number", "defaultValue": 1, "rollExpression": "2d6 + furtividade" },
-            { "id": "street_cred", "label": "Reputação", "type": "number", "defaultValue": 1 }
+            { "id": "direcao", "label": "Direção", "type": "number", "defaultValue": 2, "min": -5, "max": 20, "rollExpression": "2d6 + direcao" },
+            { "id": "tiro", "label": "Tiro", "type": "number", "defaultValue": 2, "min": -5, "max": 20, "rollExpression": "2d6 + tiro" },
+            { "id": "labia", "label": "Lábia", "type": "number", "defaultValue": 1, "min": -5, "max": 20, "rollExpression": "2d6 + labia" },
+            { "id": "furtividade", "label": "Furtividade", "type": "number", "defaultValue": 1, "min": -5, "max": 20, "rollExpression": "2d6 + furtividade" },
+            { "id": "street_cred", "label": "Reputação", "type": "number", "defaultValue": 1, "min": 0, "max": 20 }
           ]
         },
         {
@@ -77,17 +77,17 @@
               "defaultValue": "Guardião da Lareira"
             },
             { "id": "na_lista_boa", "label": "Na Lista Boa", "type": "checkbox", "defaultValue": true },
-            { "id": "nivel", "label": "Nível", "type": "number", "defaultValue": 1 }
+            { "id": "nivel", "label": "Nível", "type": "number", "defaultValue": 1, "min": 1, "max": 100 }
           ]
         },
         {
           "id": "dons",
           "title": "Dons de Inverno",
           "fields": [
-            { "id": "espirito", "label": "Espírito", "type": "number", "defaultValue": 3, "rollExpression": "1d20 + espirito" },
-            { "id": "geada", "label": "Geada", "type": "number", "defaultValue": 2, "rollExpression": "1d20 + geada" },
-            { "id": "astucia", "label": "Astúcia", "type": "number", "defaultValue": 2, "rollExpression": "1d20 + astucia" },
-            { "id": "bravura", "label": "Bravura", "type": "number", "defaultValue": 1, "rollExpression": "1d20 + bravura" }
+            { "id": "espirito", "label": "Espírito", "type": "number", "defaultValue": 3, "min": -5, "max": 20, "rollExpression": "1d20 + espirito" },
+            { "id": "geada", "label": "Geada", "type": "number", "defaultValue": 2, "min": -5, "max": 20, "rollExpression": "1d20 + geada" },
+            { "id": "astucia", "label": "Astúcia", "type": "number", "defaultValue": 2, "min": -5, "max": 20, "rollExpression": "1d20 + astucia" },
+            { "id": "bravura", "label": "Bravura", "type": "number", "defaultValue": 1, "min": -5, "max": 20, "rollExpression": "1d20 + bravura" }
           ]
         },
         {
@@ -164,8 +164,8 @@
               "defaultValue": "Combatente"
             },
             { "id": "trilha", "label": "Trilha", "type": "text", "defaultValue": "" },
-            { "id": "nex", "label": "NEX (%)", "type": "number", "defaultValue": 5, "unit": "%" },
-            { "id": "pe_rodada_extra", "label": "PE/rodada (bônus)", "type": "number", "defaultValue": 0 },
+            { "id": "nex", "label": "NEX (%)", "type": "number", "defaultValue": 5, "unit": "%", "min": 0, "max": 100 },
+            { "id": "pe_rodada_extra", "label": "PE/rodada (bônus)", "type": "number", "defaultValue": 0, "min": -10, "max": 50 },
             { "id": "pe_rodada", "label": "PE por rodada", "type": "computed", "formula": "max(1, ceil(nex / 5)) + pe_rodada_extra" },
             { "id": "deslocamento", "label": "Deslocamento", "type": "text", "defaultValue": "9m" },
             {
@@ -175,7 +175,7 @@
               "options": ["Recruta", "Operador", "Agente Especial", "Oficial de Operações", "Agente de Elite"],
               "defaultValue": "Recruta"
             },
-            { "id": "prestigio", "label": "Pontos de Prestígio", "type": "number", "defaultValue": 0 }
+            { "id": "prestigio", "label": "Pontos de Prestígio", "type": "number", "defaultValue": 0, "min": 0, "max": 9999 }
           ]
         },
         {
@@ -184,11 +184,11 @@
           "appliesTo": ["pc"],
           "layout": "grid",
           "fields": [
-            { "id": "agilidade", "label": "Agilidade", "type": "number", "defaultValue": 1, "rollExpression": "dpool(agilidade, 20)" },
-            { "id": "forca", "label": "Força", "type": "number", "defaultValue": 1, "rollExpression": "dpool(forca, 20)" },
-            { "id": "intelecto", "label": "Intelecto", "type": "number", "defaultValue": 1, "rollExpression": "dpool(intelecto, 20)" },
-            { "id": "presenca", "label": "Presença", "type": "number", "defaultValue": 1, "rollExpression": "dpool(presenca, 20)" },
-            { "id": "vigor", "label": "Vigor", "type": "number", "defaultValue": 1, "rollExpression": "dpool(vigor, 20)" }
+            { "id": "agilidade", "label": "Agilidade", "type": "number", "defaultValue": 1, "min": 0, "max": 20, "rollExpression": "dpool(agilidade, 20)" },
+            { "id": "forca", "label": "Força", "type": "number", "defaultValue": 1, "min": 0, "max": 20, "rollExpression": "dpool(forca, 20)" },
+            { "id": "intelecto", "label": "Intelecto", "type": "number", "defaultValue": 1, "min": 0, "max": 20, "rollExpression": "dpool(intelecto, 20)" },
+            { "id": "presenca", "label": "Presença", "type": "number", "defaultValue": 1, "min": 0, "max": 20, "rollExpression": "dpool(presenca, 20)" },
+            { "id": "vigor", "label": "Vigor", "type": "number", "defaultValue": 1, "min": 0, "max": 20, "rollExpression": "dpool(vigor, 20)" }
           ]
         },
         {
@@ -206,10 +206,10 @@
           "title": "Combate",
           "appliesTo": ["pc"],
           "fields": [
-            { "id": "protecao", "label": "Proteção", "type": "number", "defaultValue": 0 },
-            { "id": "defesa_outros", "label": "Defesa (outros)", "type": "number", "defaultValue": 0 },
+            { "id": "protecao", "label": "Proteção", "type": "number", "defaultValue": 0, "min": 0, "max": 100 },
+            { "id": "defesa_outros", "label": "Defesa (outros)", "type": "number", "defaultValue": 0, "min": -50, "max": 100 },
             { "id": "defesa", "label": "Defesa", "type": "computed", "formula": "10 + agilidade + protecao + defesa_outros" },
-            { "id": "dt_outros", "label": "DT de rituais (outros)", "type": "number", "defaultValue": 0 },
+            { "id": "dt_outros", "label": "DT de rituais (outros)", "type": "number", "defaultValue": 0, "min": -50, "max": 100 },
             { "id": "dt_rituais", "label": "DT de rituais", "type": "computed", "formula": "10 + pe_rodada + presenca + dt_outros" },
             { "id": "resistencias", "label": "Resistências", "type": "text", "multiline": true, "defaultValue": "" }
           ]
@@ -314,12 +314,12 @@
               "options": ["Baixo", "Médio", "Alto", "Ilimitado"],
               "defaultValue": "Baixo"
             },
-            { "id": "limite_carga_extra", "label": "Limite de carga (bônus)", "type": "number", "defaultValue": 0 },
+            { "id": "limite_carga_extra", "label": "Limite de carga (bônus)", "type": "number", "defaultValue": 0, "min": -20, "max": 100 },
             { "id": "limite_carga", "label": "Limite de carga (Espaços)", "type": "computed", "formula": "max(2, forca * 5) + limite_carga_extra" },
-            { "id": "lim_cat_1", "label": "Limite Cat. I", "type": "number", "defaultValue": 2 },
-            { "id": "lim_cat_2", "label": "Limite Cat. II", "type": "number", "defaultValue": 0 },
-            { "id": "lim_cat_3", "label": "Limite Cat. III", "type": "number", "defaultValue": 0 },
-            { "id": "lim_cat_4", "label": "Limite Cat. IV", "type": "number", "defaultValue": 0 }
+            { "id": "lim_cat_1", "label": "Limite Cat. I", "type": "number", "defaultValue": 2, "min": 0, "max": 50 },
+            { "id": "lim_cat_2", "label": "Limite Cat. II", "type": "number", "defaultValue": 0, "min": 0, "max": 50 },
+            { "id": "lim_cat_3", "label": "Limite Cat. III", "type": "number", "defaultValue": 0, "min": 0, "max": 50 },
+            { "id": "lim_cat_4", "label": "Limite Cat. IV", "type": "number", "defaultValue": 0, "min": 0, "max": 50 }
           ]
         },
         {
@@ -370,7 +370,7 @@
               "defaultValue": "Nenhum"
             },
             { "id": "pv_entidade", "label": "Pontos de Vida", "type": "bar", "defaultValue": { "current": 30, "max": 30 } },
-            { "id": "defesa_entidade", "label": "Defesa", "type": "number", "defaultValue": 14 },
+            { "id": "defesa_entidade", "label": "Defesa", "type": "number", "defaultValue": 14, "min": 0, "max": 100 },
             { "id": "resistencias_entidade", "label": "Resistências", "type": "text", "multiline": true, "defaultValue": "" }
           ]
         },

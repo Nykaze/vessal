@@ -94,6 +94,8 @@ export function SystemTab({
   const [newFieldType, setNewFieldType] = useState<FieldType>('number');
   const [newFieldExtra, setNewFieldExtra] = useState('');
   const [newFieldRoll, setNewFieldRoll] = useState('');
+  const [newFieldMin, setNewFieldMin] = useState('');
+  const [newFieldMax, setNewFieldMax] = useState('');
 
   const [newPresetLabel, setNewPresetLabel] = useState('');
   const [newPresetExpr, setNewPresetExpr] = useState('1d20');
@@ -361,7 +363,12 @@ export function SystemTab({
       if (field.options.length === 0) field.options = ['Opção 1', 'Opção 2'];
       field.defaultValue = field.options[0];
     } else if (newFieldType === 'number') {
-      field.defaultValue = 0;
+      const parsedMin = Number.parseFloat(newFieldMin.replace(',', '.'));
+      const parsedMax = Number.parseFloat(newFieldMax.replace(',', '.'));
+      if (Number.isFinite(parsedMin)) field.min = parsedMin;
+      if (Number.isFinite(parsedMax)) field.max = parsedMax;
+      field.defaultValue =
+        field.min !== undefined && field.min > 0 ? field.min : 0;
     } else if (newFieldType === 'checkbox') {
       field.defaultValue = false;
     } else if (newFieldType === 'list') {
@@ -379,6 +386,8 @@ export function SystemTab({
     setNewFieldLabel('');
     setNewFieldExtra('');
     setNewFieldRoll('');
+    setNewFieldMin('');
+    setNewFieldMax('');
     setDirty(true);
   };
 
@@ -691,6 +700,28 @@ export function SystemTab({
                         );
                       })}
                     </View>
+                    {newFieldType === 'number' ? (
+                      <View style={styles.inlineRow}>
+                        <View style={{ flex: 1 }}>
+                          <Input
+                            label="Mínimo (opcional)"
+                            placeholder="Ex.: 0"
+                            keyboardType="numeric"
+                            value={newFieldMin}
+                            onChangeText={setNewFieldMin}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Input
+                            label="Máximo (opcional)"
+                            placeholder="Ex.: 100"
+                            keyboardType="numeric"
+                            value={newFieldMax}
+                            onChangeText={setNewFieldMax}
+                          />
+                        </View>
+                      </View>
+                    ) : null}
                     {newFieldType === 'computed' ? (
                       <Input
                         label="Fórmula (sem eval)"

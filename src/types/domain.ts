@@ -76,6 +76,9 @@ export interface SystemField {
   rollExpression?: string;
   rollTemplate?: string;
   unit?: string;
+  min?: number;
+  max?: number;
+  integer?: boolean;
   helpText?: string;
   readonly?: boolean;
   multiline?: boolean;

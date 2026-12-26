@@ -178,9 +178,12 @@ export async function updateProfileName(userId: string, displayName: string): Pr
   if (!trimmed) {
     return { data: null, error: 'Informe um nome de exibição.' };
   }
+  if (trimmed.length > 40) {
+    return { data: null, error: 'O nome de exibição deve ter no máximo 40 caracteres.' };
+  }
   const { data, error } = await supabase
     .from('profiles')
-    .update({ display_name: trimmed.slice(0, 80) })
+    .update({ display_name: trimmed })
     .eq('id', userId)
     .select('*')
     .single();

@@ -26,6 +26,11 @@ import {
   listInitiativeEntries,
   subscribeInitiative,
 } from '../../services/initiative';
+import {
+  INITIATIVE_MAX,
+  INITIATIVE_MIN,
+  clampNumberWithNotice,
+} from '../../engine/bounds';
 import { Badge, Button, Card, Input } from '../../ui/primitives';
 import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
@@ -45,6 +50,7 @@ export function InitiativeDrawer({
   const [characters, setCharacters] = useState<Character[]>([]);
   const [label, setLabel] = useState('');
   const [value, setValue] = useState('10');
+  const [formWarning, setFormWarning] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [eRes, cRes] = await Promise.all([
@@ -65,11 +71,23 @@ export function InitiativeDrawer({
   const currentRound = entries[0]?.round_number ?? 1;
 
   const handleAddCustom = async () => {
-    const val = Number.parseFloat(value.replace(',', '.'));
+    const rawVal = Number.parseFloat(value.replace(',', '.'));
+    const checked = clampNumberWithNotice(
+      Number.isFinite(rawVal) ? rawVal : NaN,
+      INITIATIVE_MIN,
+      INITIATIVE_MAX,
+      'Iniciativa'
+    );
+    if (checked.clamped) {
+      setValue(String(checked.value));
+      setFormWarning(checked.warning);
+      return;
+    }
+    setFormWarning(null);
     await addInitiativeEntry({
       campaign_id: campaign.id,
       label: label || 'Combatente',
-      initiative_value: Number.isFinite(val) ? val : 10,
+      initiative_value: checked.value,
       gm_only: false,
       round_number: currentRound,
     });
@@ -142,6 +160,7 @@ export function InitiativeDrawer({
                 </View>
                 <Button label="Add" onPress={handleAddCustom} />
               </View>
+              {formWarning ? <Text style={styles.warningText}>{formWarning}</Text> : null}
               {characters.length > 0 ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
                   {characters.map((c) => (
@@ -302,5 +321,10 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  warningText: {
+    ...type.caption,
+    color: colors.warningText,
+    lineHeight: 16,
   },
 });
