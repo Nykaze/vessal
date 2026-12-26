@@ -498,7 +498,7 @@ export function SystemTab({
         <Card style={styles.card}>
           <Text style={styles.sectionTitle}>Modelos prontos (100% dados)</Text>
           <Text style={styles.caption}>
-            Qualquer campanha pode trocar de sistema sem nenhuma linha de código específica.
+            Qualquer mesa pode trocar de sistema sem nenhuma linha de código específica.
           </Text>
           <View style={styles.sampleGrid}>
             {SAMPLE_SYSTEMS.map((tpl, idx) => {
@@ -591,7 +591,7 @@ export function SystemTab({
           <Text style={styles.caption}>
             {isGm
               ? 'Importe um dos modelos acima ou crie um molde em branco para liberar as fichas.'
-              : 'Aguarde o mestre vincular um sistema a esta campanha.'}
+              : 'Aguarde o mestre vincular um sistema a esta mesa.'}
           </Text>
         </Card>
       ) : (

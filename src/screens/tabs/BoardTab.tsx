@@ -1006,7 +1006,7 @@ export function BoardTab({
           style={[styles.subChip, wallSnapEnabled && styles.subChipOn]}
         >
           <Grid size={14} color={wallSnapEnabled ? colors.accentSecondary : colors.textMuted} />
-          <Text style={styles.subChipText}>{wallSnapEnabled ? 'Encaixe ON' : 'Encaixe OFF'}</Text>
+          <Text style={styles.subChipText}>{wallSnapEnabled ? 'Encaixe ligado' : 'Encaixe desligado'}</Text>
         </Pressable>
         {draftWallStart && sessionWallIds.length >= 2 ? (
           <Pressable onPress={handleCloseRoom} style={[styles.subChip, styles.subChipAccent]}>
@@ -1411,7 +1411,7 @@ export function BoardTab({
                   >
                     <Text style={styles.charPickName}>{c.name}</Text>
                     <Badge
-                      label={c.type === 'monster' ? 'Monstro' : c.type === 'npc' ? 'NPC' : 'PC'}
+                      label={c.type === 'monster' ? 'Monstro' : c.type === 'npc' ? 'NPC' : 'Jogador'}
                       tone={c.type === 'pc' ? 'player' : 'gm'}
                     />
                   </Pressable>

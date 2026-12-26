@@ -255,7 +255,7 @@ export function CharactersTab({
                         ? 'Monstro'
                         : item.type === 'npc'
                           ? 'NPC'
-                          : 'PC'
+                          : 'Jogador'
                     }
                     tone={item.type === 'pc' ? 'player' : 'gm'}
                   />
@@ -278,7 +278,7 @@ export function CharactersTab({
               title="Nenhuma ficha ainda"
               description={
                 system
-                  ? 'Crie sua primeira ficha usando o molde ativo da campanha.'
+                  ? 'Crie sua primeira ficha usando o molde ativo da mesa.'
                   : 'Vincule um sistema na aba Sistema para fichas completas, ou crie uma ficha básica agora.'
               }
             />
@@ -399,7 +399,7 @@ export function CharactersTab({
                         ? 'Só GM'
                         : v === 'owner'
                           ? 'Dono + GM'
-                          : 'Campanha'}
+                          : 'Toda a mesa'}
                     </Text>
                   </Pressable>
                 );

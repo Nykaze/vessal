@@ -75,7 +75,7 @@ export function MembersModal({
 
   const handleShare = async () => {
     await Share.share({
-      message: `Entre na campanha "${campaign.name}" no Vessal.\nCódigo: ${campaign.invite_code}\nLink: ${inviteLink}`,
+      message: `Entre na mesa "${campaign.name}" no Vessal.\nCódigo: ${campaign.invite_code}\nLink: ${inviteLink}`,
     });
   };
 

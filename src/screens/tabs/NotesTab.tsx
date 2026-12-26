@@ -296,7 +296,7 @@ export function NotesTab({
   };
 
   const scopeOptions: { id: NoteScope; label: string }[] = [
-    { id: 'campaign', label: 'Campanha' },
+    { id: 'campaign', label: 'Mesa' },
     ...(isGm ? [{ id: 'gm' as NoteScope, label: 'Privado GM' }] : []),
     { id: 'personal', label: 'Pessoais' },
   ];
@@ -306,7 +306,7 @@ export function NotesTab({
       return <Badge label="Só GM" tone="gm" icon={<Lock size={11} color={colors.gmBadgeText} />} />;
     }
     if (s === 'campaign') {
-      return <Badge label="Campanha" tone="accent" icon={<BookOpen size={11} color={colors.accentPrimary} />} />;
+      return <Badge label="Mesa" tone="accent" icon={<BookOpen size={11} color={colors.accentPrimary} />} />;
     }
     return <Badge label="Pessoal" tone="player" icon={<UserIcon size={11} color={colors.playerBadgeText} />} />;
   };
@@ -475,7 +475,7 @@ export function NotesTab({
             />
           ) : (
             <Text style={styles.caption}>
-              Apenas o mestre cria ou edita anotações da campanha.
+              Apenas o mestre cria ou edita anotações da mesa.
             </Text>
           )}
         </View>

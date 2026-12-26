@@ -164,7 +164,7 @@ export function ProfileScreen({
         <Card style={styles.cardGap}>
           <Text style={styles.sectionTitle}>Contas vinculadas</Text>
           <Text style={styles.sectionDesc}>
-            Vincule outro provedor para entrar na mesma conta e manter todas as suas campanhas unificadas.
+            Vincule outro provedor para entrar na mesma conta e manter todas as suas mesas unificadas.
           </Text>
 
           <View style={styles.providerList}>

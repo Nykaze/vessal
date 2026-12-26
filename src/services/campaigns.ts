@@ -60,7 +60,7 @@ export async function createCampaign(
   systemId: string | null = null
 ): Promise<{ data: Campaign | null; error: string | null }> {
   const trimmed = name.trim();
-  if (!trimmed) return { data: null, error: 'Informe um nome para a campanha.' };
+  if (!trimmed) return { data: null, error: 'Informe um nome para a mesa.' };
 
   const { data, error } = await supabase.rpc('create_campaign', {
     p_name: trimmed,
@@ -72,15 +72,49 @@ export async function createCampaign(
   return { data: data as Campaign, error: null };
 }
 
+export function sanitizeInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  const deepLinkMatch = trimmed.match(/vessal:\/\/join\/([a-zA-Z0-9]+)/i);
+  const source = deepLinkMatch ? deepLinkMatch[1] : trimmed;
+  return source.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+}
+
 export async function joinCampaignByCode(code: string): Promise<{ data: Campaign | null; error: string | null }> {
-  const clean = code.trim().toUpperCase();
-  if (clean.length < 4) return { data: null, error: 'Código de convite inválido.' };
+  const raw = code.trim();
+  if (!raw) {
+    return { data: null, error: 'Digite o código de convite da mesa.' };
+  }
+  const clean = sanitizeInviteCode(raw);
+  if (!/^[A-Z0-9]{8}$/.test(clean)) {
+    return {
+      data: null,
+      error: 'Formato inválido. O código tem 8 letras e números (ex.: A7K9P2QX).',
+    };
+  }
 
   const { data, error } = await supabase.rpc('join_campaign_by_code', {
     p_code: clean,
   });
 
-  if (error) return { data: null, error: error.message };
+  if (error) {
+    const msg = error.message ?? '';
+    if (msg.includes('ALREADY_MEMBER')) {
+      return { data: null, error: 'Você já é membro desta mesa.' };
+    }
+    if (msg.includes('INVALID_FORMAT')) {
+      return {
+        data: null,
+        error: 'Formato inválido. O código tem 8 letras e números (ex.: A7K9P2QX).',
+      };
+    }
+    if (msg.includes('INVALID_CODE') || msg.toLowerCase().includes('inválido')) {
+      return {
+        data: null,
+        error: 'Código inválido ou expirado. Peça o código atualizado ao mestre.',
+      };
+    }
+    return { data: null, error: msg };
+  }
   return { data: data as Campaign, error: null };
 }
 

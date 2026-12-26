@@ -68,6 +68,20 @@ export function CampaignWorkspaceScreen({
   const [diceOpen, setDiceOpen] = useState(false);
   const [initOpen, setInitOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
+  const [headerHint, setHeaderHint] = useState<string | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showHeaderHint = useCallback((msg: string) => {
+    setHeaderHint(msg);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setHeaderHint(null), 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   const dirtyRef = useRef<{ dirty: boolean; actions?: DirtyGuardActions }>({ dirty: false });
   const handleDirtyChange = useCallback((dirty: boolean, actions?: DirtyGuardActions) => {
@@ -286,60 +300,67 @@ export function CampaignWorkspaceScreen({
             {modules.dice_roller ? (
               <Pressable
                 onPress={() => setDiceOpen(true)}
+                onLongPress={() => showHeaderHint('Dados: rolar e ver histórico da mesa')}
                 accessibilityRole="button"
                 accessibilityLabel="Dados da mesa"
                 hitSlop={4}
                 style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
               >
-                <Dices size={iconSize.md} color={colors.accentPrimary} />
+                <Dices size={18} color={colors.accentPrimary} />
+                <Text style={styles.compactIconLabel}>Dados</Text>
               </Pressable>
             ) : null}
             {modules.initiative ? (
               <Pressable
                 onPress={() => setInitOpen(true)}
+                onLongPress={() => showHeaderHint('Turno: ordem de iniciativa da mesa')}
                 accessibilityRole="button"
                 accessibilityLabel="Iniciativa"
                 hitSlop={4}
                 style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
               >
-                <ListOrdered size={iconSize.md} color={colors.textPrimary} />
+                <ListOrdered size={18} color={colors.textPrimary} />
+                <Text style={styles.compactIconLabel}>Turno</Text>
               </Pressable>
             ) : null}
             {isGm ? (
               <Pressable
                 onPress={() => setModulesOpen(true)}
+                onLongPress={() => showHeaderHint('Módulos: ligar ou desligar dados e iniciativa')}
                 accessibilityRole="button"
-                accessibilityLabel="Módulos da campanha"
+                accessibilityLabel="Módulos da mesa"
                 hitSlop={4}
                 style={({ pressed }) => [styles.compactIconBtn, pressed && styles.tabPressed]}
               >
-                <Settings2 size={iconSize.md} color={colors.textSecondary} />
+                <Settings2 size={18} color={colors.textSecondary} />
+                <Text style={styles.compactIconLabel}>Módulos</Text>
               </Pressable>
             ) : null}
-            {isTablet ? (
-              <Button
-                label="Membros"
-                variant="secondary"
-                onPress={() => setMembersOpen(true)}
-                icon={<Users size={iconSize.sm} color={colors.textPrimary} />}
-              />
-            ) : (
-              <Pressable
-                onPress={() => setMembersOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Membros e convite"
-                hitSlop={4}
-                style={({ pressed }) => [
-                  styles.compactIconBtn,
-                  pressed && styles.tabPressed,
-                ]}
-              >
-                <Users size={iconSize.md} color={colors.textPrimary} />
-              </Pressable>
-            )}
+            <Pressable
+              onPress={() => setMembersOpen(true)}
+              onLongPress={() => showHeaderHint('Membros: convidar, copiar código e gerenciar a mesa')}
+              accessibilityRole="button"
+              accessibilityLabel="Membros e convite"
+              hitSlop={4}
+              style={({ pressed }) => [
+                isTablet ? styles.tabletActionBtn : styles.compactIconBtn,
+                pressed && styles.tabPressed,
+              ]}
+            >
+              <Users size={18} color={colors.textPrimary} />
+              <Text style={isTablet ? styles.tabletActionLabel : styles.compactIconLabel}>
+                Membros
+              </Text>
+            </Pressable>
           </View>
         }
       />
+
+      {headerHint ? (
+        <View style={styles.hintBanner} accessibilityLiveRegion="polite">
+          <Text style={styles.hintBannerText}>{headerHint}</Text>
+        </View>
+      ) : null}
 
       <View style={[styles.body, isTablet && styles.bodyTablet]}>
         {isTablet ? (
@@ -453,14 +474,49 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   compactIconBtn: {
-    width: 44,
+    minWidth: 46,
     height: 44,
+    paddingHorizontal: 4,
     borderRadius: radius.md,
     backgroundColor: colors.bgElevated,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 1,
+  },
+  compactIconLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  tabletActionBtn: {
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tabletActionLabel: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  hintBanner: {
+    backgroundColor: '#262015',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gmBorder,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 6,
+  },
+  hintBannerText: {
+    ...type.caption,
+    color: colors.accentPrimary,
+    fontWeight: '600',
   },
   body: {
     flex: 1,

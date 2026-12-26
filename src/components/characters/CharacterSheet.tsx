@@ -63,7 +63,7 @@ import { colors, iconSize, radius, spacing, touchTarget, type } from '../../them
 const VISIBILITY_OPTIONS: { id: CharacterVisibility; label: string }[] = [
   { id: 'gm_only', label: 'Só GM' },
   { id: 'owner', label: 'Dono + GM' },
-  { id: 'campaign', label: 'Campanha' },
+  { id: 'campaign', label: 'Toda a mesa' },
 ];
 
 export function CharacterSheet({
@@ -1221,7 +1221,7 @@ export function CharacterSheet({
                   />
                 ) : character.visibility === 'campaign' ? (
                   <Badge
-                    label="Campanha"
+                    label="Toda a mesa"
                     tone="accent"
                     icon={<Eye size={12} color={colors.accentPrimary} />}
                   />
@@ -1293,7 +1293,7 @@ export function CharacterSheet({
         {!system ? (
           <Card>
             <Text style={styles.caption}>
-              Nenhum sistema vinculado à campanha ainda. Configure o molde na aba Sistema.
+              Nenhum sistema vinculado à mesa ainda. Configure o molde na aba Sistema.
             </Text>
           </Card>
         ) : (

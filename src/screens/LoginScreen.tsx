@@ -48,7 +48,7 @@ export function LoginScreen() {
           <VessalMark size={isTablet ? 56 : 48} />
           <Text style={styles.brandName}>Vessal</Text>
           <Text style={styles.tagline}>
-            Campanhas, fichas modulares, quadro tático e anotações sincronizados para a sua mesa.
+            Mesas, fichas modulares, quadro tático e anotações sincronizados para o seu grupo.
           </Text>
         </View>
 

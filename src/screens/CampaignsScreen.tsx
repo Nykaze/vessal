@@ -5,16 +5,20 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
 import {
   BookOpen,
+  Copy,
   Crown,
   KeyRound,
   Plus,
+  Share2,
   Shield,
   User,
   Users,
@@ -27,6 +31,7 @@ import {
   createCampaign,
   joinCampaignByCode,
   listUserCampaigns,
+  sanitizeInviteCode,
 } from '../services/campaigns';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -61,6 +66,7 @@ export function CampaignsScreen({
   const [joinCode, setJoinCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -134,7 +140,7 @@ export function CampaignsScreen({
     const res = await createCampaign(newName, newDesc, null);
     setSubmitting(false);
     if (res.error || !res.data) {
-      setModalError(res.error ?? 'Erro ao criar campanha.');
+      setModalError(res.error ?? 'Erro ao criar mesa.');
       return;
     }
     setNewName('');
@@ -188,7 +194,7 @@ export function CampaignsScreen({
           }
         }}
         accessibilityRole="button"
-        accessibilityLabel={`Campanha ${item.name}`}
+        accessibilityLabel={`Mesa ${item.name}`}
         style={({ pressed }) => [
           styles.campaignCard,
           isSelected && styles.campaignCardSelected,
@@ -235,7 +241,7 @@ export function CampaignsScreen({
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScreenHeader
-        title="Campanhas"
+        title="Mesas"
         subtitle={profile?.display_name ?? user?.email ?? 'Vessal'}
         right={
           <Button
@@ -295,9 +301,9 @@ export function CampaignsScreen({
               !loading ? (
                 <EmptyState
                   icon={<BookOpen size={iconSize.lg} color={colors.accentPrimary} />}
-                  title="Nenhuma campanha por aqui"
-                  description="Crie uma campanha como mestre ou entre em uma mesa existente usando o código de convite."
-                  actionLabel="Criar primeira campanha"
+                  title="Nenhuma mesa por aqui"
+                  description="Crie uma mesa como mestre ou entre em uma mesa existente usando o código de convite."
+                  actionLabel="Criar primeira mesa"
                   onAction={() => setShowCreateModal(true)}
                 />
               ) : undefined
@@ -331,7 +337,41 @@ export function CampaignsScreen({
                   </View>
                   <View style={styles.detailMetaBox}>
                     <Text style={styles.metaLabel}>Código de convite</Text>
-                    <Text style={styles.invitePreview}>{selectedCampaign.invite_code}</Text>
+                    <View style={styles.inviteInlineRow}>
+                      <Text style={styles.invitePreview} selectable>
+                        {selectedCampaign.invite_code}
+                      </Text>
+                      <View style={styles.inviteInlineActions}>
+                        <Pressable
+                          onPress={async () => {
+                            await Clipboard.setStringAsync(selectedCampaign.invite_code);
+                            setCopiedCode(true);
+                            setTimeout(() => setCopiedCode(false), 1800);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Copiar código de convite"
+                          style={styles.inlineIconBtn}
+                        >
+                          <Copy size={15} color={copiedCode ? colors.playerBadgeText : colors.textPrimary} />
+                          <Text style={[styles.inlineIconText, copiedCode && { color: colors.playerBadgeText }]}>
+                            {copiedCode ? 'Copiado!' : 'Copiar'}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={async () => {
+                            await Share.share({
+                              message: `Entre na mesa "${selectedCampaign.name}" no Vessal.\nCódigo: ${selectedCampaign.invite_code}\nLink: vessal://join/${selectedCampaign.invite_code}`,
+                            });
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Compartilhar convite da mesa"
+                          style={styles.inlineIconBtn}
+                        >
+                          <Share2 size={15} color={colors.accentPrimary} />
+                          <Text style={styles.inlineIconText}>Enviar</Text>
+                        </Pressable>
+                      </View>
+                    </View>
                   </View>
                   <View style={styles.detailMetaBox}>
                     <Text style={styles.metaLabel}>Membros</Text>
@@ -347,7 +387,7 @@ export function CampaignsScreen({
             ) : (
               <EmptyState
                 icon={<BookOpen size={iconSize.lg} color={colors.textMuted} />}
-                title="Selecione uma campanha"
+                title="Selecione uma mesa"
                 description="Escolha uma mesa na lista ao lado para ver os detalhes e abrir."
               />
             )}
@@ -355,7 +395,7 @@ export function CampaignsScreen({
         ) : null}
       </View>
 
-      {/* Modal: Nova Campanha */}
+      {/* Modal: Nova Mesa */}
       <Modal
         visible={showCreateModal}
         transparent
@@ -365,7 +405,7 @@ export function CampaignsScreen({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Nova campanha</Text>
+              <Text style={styles.modalTitle}>Nova mesa</Text>
               <Pressable
                 onPress={() => setShowCreateModal(false)}
                 accessibilityRole="button"
@@ -380,7 +420,7 @@ export function CampaignsScreen({
               contentContainerStyle={styles.modalScroll}
             >
               <Input
-                label="Nome da campanha"
+                label="Nome da mesa"
                 value={newName}
                 onChangeText={setNewName}
                 placeholder="Ex.: Crônicas de Vice ou Última Natal"
@@ -397,7 +437,7 @@ export function CampaignsScreen({
               />
               {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
               <Button
-                label="Criar campanha"
+                label="Criar mesa"
                 loading={submitting}
                 onPress={handleCreate}
               />
@@ -433,16 +473,21 @@ export function CampaignsScreen({
               <Input
                 label="Código de convite"
                 value={joinCode}
-                onChangeText={(v) => setJoinCode(v.toUpperCase())}
+                onChangeText={(v) => {
+                  const cleaned = sanitizeInviteCode(v);
+                  setJoinCode(cleaned);
+                  if (modalError) setModalError(null);
+                }}
                 placeholder="Ex.: A7K9P2QX"
+                helper="8 letras ou números fornecidos pelo mestre"
                 autoCapitalize="characters"
                 autoCorrect={false}
-                maxLength={12}
+                maxLength={8}
                 style={styles.codeInput}
               />
               {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
               <Button
-                label="Entrar na campanha"
+                label="Entrar na mesa"
                 loading={submitting}
                 onPress={handleJoin}
               />
@@ -602,6 +647,33 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: colors.accentPrimary,
     fontVariant: ['tabular-nums'],
+  },
+  inviteInlineRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  inviteInlineActions: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  inlineIconBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgElevated,
+  },
+  inlineIconText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textPrimary,
   },
   modalBackdrop: {
     flex: 1,

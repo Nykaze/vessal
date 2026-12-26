@@ -406,7 +406,7 @@ export function CharacterInventoryCard({
                   >
                     <Text style={styles.pickText}>{c.name}</Text>
                     <Badge
-                      label={c.type === 'pc' ? 'PC' : c.type === 'npc' ? 'NPC' : 'Monstro'}
+                      label={c.type === 'pc' ? 'Jogador' : c.type === 'npc' ? 'NPC' : 'Monstro'}
                       tone={c.type === 'pc' ? 'player' : 'gm'}
                     />
                   </Pressable>

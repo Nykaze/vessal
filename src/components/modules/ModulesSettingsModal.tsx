@@ -20,7 +20,7 @@ export function ModulesSettingsModal({
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>Módulos da campanha</Text>
+            <Text style={styles.title}>Módulos da mesa</Text>
             <Pressable onPress={onClose} accessibilityLabel="Fechar" style={styles.closeBtn}>
               <X size={iconSize.lg} color={colors.textPrimary} />
             </Pressable>
