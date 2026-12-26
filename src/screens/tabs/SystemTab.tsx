@@ -61,6 +61,15 @@ function slugifyId(text: string): string {
   return clean || `campo_${Date.now().toString(36).slice(-4)}`;
 }
 
+function formatDateBr(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
 export function SystemTab({
   campaign,
   currentUserId,
@@ -156,17 +165,32 @@ export function SystemTab({
   const handleImportSample = async (templateIndex: number) => {
     const tpl = SAMPLE_SYSTEMS[templateIndex];
     if (!tpl) return;
+    const existingCopy = available.find(
+      (s) =>
+        s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase() &&
+        (s.owner_id === currentUserId || s.id === system?.id)
+    );
+    if (existingCopy && existingCopy.id === system?.id) {
+      setFeedback(`O modelo "${tpl.name}" já está ativo nesta mesa.`);
+      return;
+    }
     await confirmSwitchIfNeeded(tpl.name, async () => {
       setSaving(true);
       setError(null);
       setFeedback(null);
-      const created = await createSystem(currentUserId, tpl);
-      if (created.error || !created.data) {
-        setSaving(false);
-        setError(created.error ?? 'Erro ao importar sistema.');
-        return;
+      let targetSys: RpgSystem | null = existingCopy ?? null;
+      let reused = Boolean(existingCopy);
+      if (!targetSys) {
+        const created = await createSystem(currentUserId, tpl);
+        if (created.error || !created.data) {
+          setSaving(false);
+          setError(created.error ?? 'Erro ao importar sistema.');
+          return;
+        }
+        targetSys = created.data;
+        reused = false;
       }
-      const assigned = await assignCampaignSystem(campaign.id, created.data.id);
+      const assigned = await assignCampaignSystem(campaign.id, targetSys.id);
       setSaving(false);
       if (assigned.error) {
         setError(assigned.error);
@@ -174,8 +198,12 @@ export function SystemTab({
       }
       setDirty(false);
       setConflictMsg(null);
-      setFeedback(`Sistema "${tpl.name}" importado e vinculado à mesa.`);
-      onSystemChanged(created.data, assigned.data ?? undefined);
+      setFeedback(
+        reused
+          ? `Modelo "${tpl.name}" reutilizado e vinculado à mesa.`
+          : `Sistema "${tpl.name}" importado e vinculado à mesa.`
+      );
+      onSystemChanged(targetSys, assigned.data ?? undefined);
       loadSystems();
     });
   };
@@ -473,21 +501,41 @@ export function SystemTab({
             Qualquer campanha pode trocar de sistema sem nenhuma linha de código específica.
           </Text>
           <View style={styles.sampleGrid}>
-            {SAMPLE_SYSTEMS.map((tpl, idx) => (
-              <View key={tpl.name} style={styles.sampleCard}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.sampleName}>{tpl.name}</Text>
-                  <Sparkles size={16} color={colors.accentPrimary} />
+            {SAMPLE_SYSTEMS.map((tpl, idx) => {
+              const isCurrent =
+                system?.name.trim().toLowerCase() === tpl.name.trim().toLowerCase();
+              const hasExistingCopy = available.some(
+                (s) =>
+                  s.name.trim().toLowerCase() === tpl.name.trim().toLowerCase() &&
+                  s.owner_id === currentUserId
+              );
+              return (
+                <View key={tpl.name} style={styles.sampleCard}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.sampleName}>{tpl.name}</Text>
+                    {isCurrent ? (
+                      <Badge label="Atual" tone="player" />
+                    ) : (
+                      <Sparkles size={16} color={colors.accentPrimary} />
+                    )}
+                  </View>
+                  <Text style={styles.caption}>{tpl.description}</Text>
+                  <Text style={styles.originHint}>
+                    {hasExistingCopy
+                      ? 'Origem: Modelo pronto (sua cópia será reutilizada)'
+                      : 'Origem: Modelo pronto'}
+                  </Text>
+                  {!isCurrent ? (
+                    <Button
+                      label={hasExistingCopy ? 'Reutilizar modelo' : 'Usar este modelo'}
+                      variant="secondary"
+                      loading={saving}
+                      onPress={() => handleImportSample(idx)}
+                    />
+                  ) : null}
                 </View>
-                <Text style={styles.caption}>{tpl.description}</Text>
-                <Button
-                  label="Usar este modelo"
-                  variant="secondary"
-                  loading={saving}
-                  onPress={() => handleImportSample(idx)}
-                />
-              </View>
-            ))}
+              );
+            })}
           </View>
           <Button
             label="Criar sistema em branco"
@@ -499,19 +547,36 @@ export function SystemTab({
           {available.length > 0 ? (
             <View style={styles.existingBlock}>
               <Text style={styles.subLabel}>Ou vincular um sistema já criado:</Text>
-              <View style={styles.chipRow}>
+              <View style={styles.existingList}>
                 {available.map((sys) => {
                   const isCurrent = system?.id === sys.id;
+                  const origin =
+                    sys.owner_id === currentUserId ? 'Criado por você' : 'Compartilhado';
+                  const createdBr = formatDateBr(sys.created_at);
                   return (
-                    <Pressable
+                    <View
                       key={sys.id}
-                      onPress={() => !isCurrent && handleAssignExisting(sys)}
-                      style={[styles.chip, isCurrent && styles.chipActive]}
+                      style={[styles.existingRow, isCurrent && styles.existingRowActive]}
                     >
-                      <Text style={[styles.chipText, isCurrent && styles.chipTextActive]}>
-                        {sys.name}
-                      </Text>
-                    </Pressable>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.sampleName} numberOfLines={1}>
+                            {sys.name}
+                          </Text>
+                          {isCurrent ? <Badge label="Atual" tone="player" /> : null}
+                        </View>
+                        <Text style={styles.originHint}>
+                          {createdBr ? `${origin} · ${createdBr}` : origin}
+                        </Text>
+                      </View>
+                      {!isCurrent ? (
+                        <Button
+                          label="Vincular"
+                          variant="secondary"
+                          onPress={() => handleAssignExisting(sys)}
+                        />
+                      ) : null}
+                    </View>
                   );
                 })}
               </View>
@@ -933,6 +998,28 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.borderSubtle,
+  },
+  existingList: {
+    gap: spacing.xs,
+  },
+  existingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgBase,
+  },
+  existingRowActive: {
+    borderColor: colors.playerBorder,
+    backgroundColor: '#131D1C',
+  },
+  originHint: {
+    fontSize: 11,
+    color: colors.textMuted,
   },
   chipRow: {
     flexDirection: 'row',

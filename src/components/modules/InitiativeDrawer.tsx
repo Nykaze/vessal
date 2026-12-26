@@ -31,6 +31,7 @@ import {
   INITIATIVE_MIN,
   clampNumberWithNotice,
 } from '../../engine/bounds';
+import { resolveUniqueInitiativeLabel } from '../../engine/initiative';
 import { Badge, Button, Card, Input } from '../../ui/primitives';
 import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
@@ -49,7 +50,7 @@ export function InitiativeDrawer({
   const [entries, setEntries] = useState<InitiativeEntry[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [label, setLabel] = useState('');
-  const [value, setValue] = useState('10');
+  const [value, setValue] = useState('');
   const [formWarning, setFormWarning] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -71,6 +72,15 @@ export function InitiativeDrawer({
   const currentRound = entries[0]?.round_number ?? 1;
 
   const handleAddCustom = async () => {
+    const cleanLabel = label.trim();
+    if (!cleanLabel) {
+      setFormWarning('Informe um nome antes de adicionar à iniciativa.');
+      return;
+    }
+    if (!value.trim()) {
+      setFormWarning('Informe o valor de iniciativa (-50 a 200).');
+      return;
+    }
     const rawVal = Number.parseFloat(value.replace(',', '.'));
     const checked = clampNumberWithNotice(
       Number.isFinite(rawVal) ? rawVal : NaN,
@@ -84,27 +94,38 @@ export function InitiativeDrawer({
       return;
     }
     setFormWarning(null);
+    const uniqueLabel = resolveUniqueInitiativeLabel(
+      cleanLabel,
+      entries.map((e) => e.label)
+    );
     await addInitiativeEntry({
       campaign_id: campaign.id,
-      label: label || 'Combatente',
+      label: uniqueLabel,
       initiative_value: checked.value,
       gm_only: false,
       round_number: currentRound,
     });
     setLabel('');
+    setValue('');
     await load();
   };
 
   const handleAddChar = async (c: Character) => {
+    setFormWarning(null);
     const roll = 1 + Math.floor(Math.random() * 20);
+    const uniqueLabel = resolveUniqueInitiativeLabel(
+      c.name,
+      entries.map((e) => e.label)
+    );
     await addInitiativeEntry({
       campaign_id: campaign.id,
       character_id: c.id,
-      label: c.name,
+      label: uniqueLabel,
       initiative_value: roll,
       gm_only: c.visibility === 'gm_only',
       round_number: currentRound,
     });
+    setValue('');
     await load();
   };
 

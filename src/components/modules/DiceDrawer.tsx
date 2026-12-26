@@ -64,7 +64,10 @@ export function DiceDrawer({
         gmOnly: isGm && gmOnly,
       });
       if (res.error) setError(res.error);
-      else await load();
+      else {
+        if (isGm && gmOnly) setGmOnly(false);
+        await load();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Expressão inválida.');
     } finally {
@@ -131,16 +134,28 @@ export function DiceDrawer({
             ) : null}
 
             {isGm ? (
-              <View style={styles.secretRow}>
-                <View style={styles.titleRow}>
-                  <Lock size={15} color={colors.gmBadgeText} />
-                  <Text style={styles.secretLabel}>Rolagem secreta do mestre</Text>
+              <View style={{ gap: spacing.xs }}>
+                {gmOnly ? (
+                  <View style={styles.secretActiveBanner} accessibilityRole="alert">
+                    <Lock size={16} color={colors.white} />
+                    <Text style={styles.secretActiveText}>
+                      MODO SECRETO ATIVO — apenas o mestre verá a próxima rolagem (desliga ao rolar).
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.secretRow}>
+                  <View style={styles.titleRow}>
+                    <Lock size={15} color={gmOnly ? colors.dangerText : colors.gmBadgeText} />
+                    <Text style={[styles.secretLabel, gmOnly && { color: colors.dangerText }]}>
+                      Rolagem secreta do mestre
+                    </Text>
+                  </View>
+                  <Switch
+                    value={gmOnly}
+                    onValueChange={setGmOnly}
+                    trackColor={{ false: colors.bgBase, true: colors.dangerBg }}
+                  />
                 </View>
-                <Switch
-                  value={gmOnly}
-                  onValueChange={setGmOnly}
-                  trackColor={{ false: colors.bgBase, true: colors.accentPrimary }}
-                />
               </View>
             ) : null}
 
@@ -263,6 +278,23 @@ const styles = StyleSheet.create({
     ...type.caption,
     color: colors.gmBadgeText,
     fontWeight: '600',
+  },
+  secretActiveBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.dangerSurface,
+    borderWidth: 1.5,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  secretActiveText: {
+    ...type.caption,
+    color: colors.white,
+    fontWeight: '700',
+    flex: 1,
   },
   sectionHeading: {
     ...type.heading,

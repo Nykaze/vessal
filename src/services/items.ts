@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { Campaign, CampaignItem, CharacterVisibility } from '../types/domain';
-import { createSceneElement, listCampaignScenes } from './scenes';
+import { createSceneElement, listCampaignScenes, listSceneElements } from './scenes';
+import { findNextTokenSpawnPosition } from '../engine/tokenSpawn';
 
 function normalizeItem(row: Record<string, unknown>): CampaignItem {
   return {
@@ -155,6 +156,16 @@ export async function spawnItemTokenOnBoard(
 
   const layer = item.visibility === 'gm_only' ? 'gm' : 'shared';
   const cell = Math.max(32, Math.min(80, Number(target.grid_size) || 64));
+  const existingRes = await listSceneElements(target.id);
+  const existingTokens = (existingRes.data ?? [])
+    .filter((el) => el.type === 'token')
+    .map((el) => ({ x: Number(el.x) || 0, y: Number(el.y) || 0 }));
+  const spawn = findNextTokenSpawnPosition({
+    sceneWidth: Number(target.width) || 1600,
+    sceneHeight: Number(target.height) || 1200,
+    cellSize: cell,
+    existingTokens,
+  });
   const res = await createSceneElement({
     scene_id: target.id,
     campaign_id: campaign.id,
@@ -162,8 +173,8 @@ export async function spawnItemTokenOnBoard(
     layer,
     owner_id: currentUserId,
     asset_id: item.image_asset_id,
-    x: Math.round(target.width * 0.25),
-    y: Math.round(target.height * 0.25),
+    x: spawn.x,
+    y: spawn.y,
     width: cell,
     height: cell,
     z_index: 18,

@@ -27,6 +27,11 @@ import {
   joinCampaignByCode,
   listUserCampaigns,
 } from '../services/campaigns';
+import { useFocusEffect } from '@react-navigation/native';
+import {
+  subscribeCampaignRemoved,
+  subscribeCampaignUpdated,
+} from '../lib/campaignEvents';
 import { loadOfflineCache, saveOfflineCache } from '../lib/offlineCache';
 import { Badge, Button, Card, EmptyState, Input, ScreenHeader } from '../ui/primitives';
 import { colors, iconSize, radius, spacing, type } from '../theme/tokens';
@@ -87,6 +92,28 @@ export function CampaignsScreen({
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const unsubUpdate = subscribeCampaignUpdated((patch) => {
+      setCampaigns((prev) =>
+        prev.map((c) => (c.id === patch.id ? { ...c, ...patch } : c))
+      );
+    });
+    const unsubRemove = subscribeCampaignRemoved((removedId) => {
+      setCampaigns((prev) => prev.filter((c) => c.id !== removedId));
+      setSelectedId((prev) => (prev === removedId ? null : prev));
+    });
+    return () => {
+      unsubUpdate();
+      unsubRemove();
+    };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   useEffect(() => {
     if (pendingInviteCode) {

@@ -9,6 +9,8 @@ import {
   getFieldBounds,
 } from '../src/engine/bounds.ts';
 import { rollDiceExpression } from '../src/engine/dice.ts';
+import { findNextTokenSpawnPosition } from '../src/engine/tokenSpawn.ts';
+import { resolveUniqueInitiativeLabel } from '../src/engine/initiative.ts';
 
 test('getFieldBounds respeita min/max explicitos e unidade %', () => {
   assert.deepEqual(getFieldBounds({ min: 0, max: 20 }), { min: 0, max: 20 });
@@ -66,4 +68,27 @@ test('rollDiceExpression barra modificador absurdo e traz exemplo amigavel', () 
     () => rollDiceExpression('abc@@@', {}),
     (err) => err instanceof Error && err.message.includes('1d20 + 5')
   );
+});
+
+test('findNextTokenSpawnPosition espalha tokens em grade a partir do centro sem empilhar', () => {
+  const existing = [];
+  for (let i = 0; i < 6; i += 1) {
+    const pos = findNextTokenSpawnPosition({
+      sceneWidth: 1600,
+      sceneHeight: 1200,
+      cellSize: 64,
+      existingTokens: existing,
+    });
+    for (const prev of existing) {
+      assert.ok(Math.hypot(pos.x - prev.x, pos.y - prev.y) >= 32, 'tokens empilhados');
+    }
+    existing.push(pos);
+  }
+  assert.equal(existing.length, 6);
+});
+
+test('resolveUniqueInitiativeLabel numera duplicados automaticamente', () => {
+  assert.equal(resolveUniqueInitiativeLabel('Arthur', []), 'Arthur');
+  assert.equal(resolveUniqueInitiativeLabel('Arthur', ['Arthur']), 'Arthur (2)');
+  assert.equal(resolveUniqueInitiativeLabel('Arthur', ['arthur', 'Arthur (2)']), 'Arthur (3)');
 });

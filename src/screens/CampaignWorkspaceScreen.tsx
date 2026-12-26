@@ -36,6 +36,7 @@ import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
 import { Alert } from 'react-native';
 import { Badge, Button, ScreenHeader } from '../ui/primitives';
+import { emitCampaignUpdated } from '../lib/campaignEvents';
 import { DirtyGuardActions, confirmUnsavedChanges } from '../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
@@ -409,9 +410,10 @@ export function CampaignWorkspaceScreen({
         campaign={campaign}
         isGm={isGm}
         currentUserId={user?.id ?? ''}
-        onInviteCodeChanged={(newCode) =>
-          setCampaign((prev) => ({ ...prev, invite_code: newCode }))
-        }
+        onInviteCodeChanged={(newCode) => {
+          setCampaign((prev) => ({ ...prev, invite_code: newCode }));
+          emitCampaignUpdated({ id: campaign.id, invite_code: newCode });
+        }}
       />
 
       <DiceDrawer

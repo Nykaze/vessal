@@ -202,7 +202,7 @@ export function CharactersTab({
           onPress={() => {
             setModalError(null);
             setNewType('pc');
-            setNewVisibility(isGm ? 'gm_only' : 'owner');
+            setNewVisibility('owner');
             setShowCreate(true);
           }}
           icon={<Plus size={iconSize.sm} color={colors.textOnAccent} />}
@@ -368,7 +368,7 @@ export function CharactersTab({
                         key={t}
                         onPress={() => {
                           setNewType(t);
-                          if (t !== 'pc') setNewVisibility('gm_only');
+                          setNewVisibility(t === 'pc' ? 'owner' : 'gm_only');
                         }}
                         style={[styles.filterChip, active && styles.filterChipActive]}
                       >

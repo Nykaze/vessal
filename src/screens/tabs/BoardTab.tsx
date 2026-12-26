@@ -78,6 +78,7 @@ import {
   updateSceneElement,
 } from '../../services/scenes';
 import { simplifyPolygon, type Point2D } from '../../engine/visibility';
+import { findNextTokenSpawnPosition } from '../../engine/tokenSpawn';
 import { formatCountPt } from '../../utils/pluralize';
 import {
   createSceneWall,
@@ -593,6 +594,15 @@ export function BoardTab({
     if (!activeScene) return;
     const tokenLayer: SceneLayer = isGm ? layer : 'shared';
     const cellSize = Number(activeScene.grid_size) || 64;
+    const existingTokens = elements
+      .filter((el) => el.type === 'token')
+      .map((el) => ({ x: Number(el.x) || 0, y: Number(el.y) || 0 }));
+    const spawn = findNextTokenSpawnPosition({
+      sceneWidth: Number(activeScene.width) || 1600,
+      sceneHeight: Number(activeScene.height) || 1200,
+      cellSize,
+      existingTokens,
+    });
     const res = await createSceneElement({
       scene_id: activeScene.id,
       campaign_id: campaign.id,
@@ -601,8 +611,8 @@ export function BoardTab({
       owner_id: currentUserId,
       character_id: character?.id ?? null,
       asset_id: character?.avatar_asset_id ?? null,
-      x: 192,
-      y: 192,
+      x: spawn.x,
+      y: spawn.y,
       width: cellSize,
       height: cellSize,
       z_index: 20,
