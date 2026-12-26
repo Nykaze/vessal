@@ -113,6 +113,11 @@ export function CharacterSheet({
   const [skillQueries, setSkillQueries] = useState<Record<string, string>>({});
   const [fieldWarnings, setFieldWarnings] = useState<Record<string, string | null>>({});
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const sectionsContainerY = useRef(0);
+  const sectionOffsets = useRef<Record<string, number>>({});
+  const [activeAnchorId, setActiveAnchorId] = useState<string>('topo');
+
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -141,12 +146,44 @@ export function CharacterSheet({
     setError(null);
     setLastRoll(null);
     setExpandedIds({});
+    setActiveAnchorId('topo');
+    sectionOffsets.current = {};
   }, [character.id]);
 
   const evaluated = useMemo(() => {
     if (!system) return { scope: {}, computed: {}, barMax: {}, errors: {} };
     return evaluateSystemValues(system.schema_json, values, character.type);
   }, [system, values, character.type]);
+
+  const applicableSections = useMemo(() => {
+    if (!system) return [];
+    return system.schema_json.sections.filter((section) =>
+      isSectionApplicable(section, character.type)
+    );
+  }, [system, character.type]);
+
+  const sectionAnchors = useMemo(() => {
+    const items: { id: string; label: string }[] = [{ id: 'topo', label: 'Topo' }];
+    for (const sec of applicableSections) {
+      items.push({ id: sec.id, label: sec.title.replace(/\s*\(\d+\)\s*$/, '') });
+    }
+    if (inventorySlot) {
+      items.push({ id: 'inventario', label: 'Inventário' });
+    }
+    return items;
+  }, [applicableSections, inventorySlot]);
+
+  const scrollToAnchor = (anchorId: string) => {
+    setActiveAnchorId(anchorId);
+    if (anchorId === 'topo') {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    const y = sectionOffsets.current[anchorId];
+    if (typeof y === 'number') {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    }
+  };
 
   const fieldLabels = useMemo(() => {
     if (!system) return {};
@@ -755,6 +792,18 @@ export function CharacterSheet({
             value={skillQueries[field.id] ?? ''}
             onChangeText={(t) => setSkillQueries((prev) => ({ ...prev, [field.id]: t }))}
           />
+          {filteredSkills.length === 0 && query ? (
+            <View style={styles.emptySearchBox}>
+              <Text style={styles.caption}>
+                {`Nenhuma perícia encontrada para "${skillQueries[field.id]}".`}
+              </Text>
+              <Button
+                label="Limpar busca"
+                variant="secondary"
+                onPress={() => setSkillQueries((prev) => ({ ...prev, [field.id]: '' }))}
+              />
+            </View>
+          ) : null}
           {filteredSkills.map((sk) => {
             const entry = map[sk.id] ?? { training: 0, other: 0 };
             const training = Number(entry.training) || 0;
@@ -1081,7 +1130,46 @@ export function CharacterSheet({
         </View>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      {sectionAnchors.length > 2 ? (
+        <View style={styles.anchorBarWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.anchorBar}
+          >
+            {sectionAnchors.map((a) => {
+              const active = activeAnchorId === a.id;
+              return (
+                <Pressable
+                  key={a.id}
+                  onPress={() => scrollToAnchor(a.id)}
+                  style={[styles.anchorChip, active && styles.anchorChipActive]}
+                >
+                  <Text style={[styles.anchorText, active && styles.anchorTextActive]}>
+                    {a.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scrollContent}
+        scrollEventThrottle={64}
+        onScroll={(e) => {
+          const curY = e.nativeEvent.contentOffset.y + 24;
+          let matched = 'topo';
+          for (const a of sectionAnchors) {
+            if (a.id === 'topo') continue;
+            const y = sectionOffsets.current[a.id];
+            if (typeof y === 'number' && curY >= y) matched = a.id;
+          }
+          if (matched !== activeAnchorId) setActiveAnchorId(matched);
+        }}
+      >
         {conflictMsg ? (
           <ConflictBanner
             message={conflictMsg}
@@ -1209,72 +1297,101 @@ export function CharacterSheet({
             </Text>
           </Card>
         ) : (
-          <View style={isTablet ? styles.sectionsGridTablet : styles.sectionsList}>
-            {system.schema_json.sections
-              .filter((section) => isSectionApplicable(section, character.type))
-              .map((section) => {
+          <View
+            style={isTablet ? styles.sectionsGridTablet : styles.sectionsList}
+            onLayout={(e) => {
+              sectionsContainerY.current = e.nativeEvent.layout.y;
+            }}
+          >
+            {applicableSections.map((section) => {
                 if (section.layout === 'chips') {
                   return (
-                    <Card
+                    <View
                       key={section.id}
-                      style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                      style={isTablet ? styles.sectionCardTabletWrap : undefined}
+                      onLayout={(e) => {
+                        sectionOffsets.current[section.id] =
+                          sectionsContainerY.current + e.nativeEvent.layout.y;
+                      }}
                     >
-                      <Text style={styles.sectionTitle}>{section.title}</Text>
-                      <View style={styles.conditionWrap}>
-                        {section.fields.map((field) => {
-                          const active = Boolean(values[field.id] ?? field.defaultValue);
-                          return (
-                            <Pressable
-                              key={field.id}
-                              disabled={!canEdit}
-                              onPress={() => setFieldValue(field.id, !active)}
-                              style={[styles.conditionChip, active && styles.conditionChipActive]}
-                            >
-                              <Text style={[styles.conditionText, active && styles.conditionTextActive]}>
-                                {field.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </Card>
+                      <Card style={styles.sectionCard}>
+                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <View style={styles.conditionWrap}>
+                          {section.fields.map((field) => {
+                            const active = Boolean(values[field.id] ?? field.defaultValue);
+                            return (
+                              <Pressable
+                                key={field.id}
+                                disabled={!canEdit}
+                                onPress={() => setFieldValue(field.id, !active)}
+                                style={[styles.conditionChip, active && styles.conditionChipActive]}
+                              >
+                                <Text style={[styles.conditionText, active && styles.conditionTextActive]}>
+                                  {field.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </Card>
+                    </View>
                   );
                 }
 
                 if (section.layout === 'grid') {
                   return (
-                    <Card
+                    <View
                       key={section.id}
-                      style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                      style={isTablet ? styles.sectionCardTabletWrap : undefined}
+                      onLayout={(e) => {
+                        sectionOffsets.current[section.id] =
+                          sectionsContainerY.current + e.nativeEvent.layout.y;
+                      }}
                     >
-                      <Text style={styles.sectionTitle}>{section.title}</Text>
-                      <View style={styles.attrGrid}>
-                        {section.fields.map((field) => (
-                          <View key={field.id} style={styles.attrGridCell}>
-                            {renderField(field, true)}
-                          </View>
-                        ))}
-                      </View>
-                    </Card>
+                      <Card style={styles.sectionCard}>
+                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <View style={styles.attrGrid}>
+                          {section.fields.map((field) => (
+                            <View key={field.id} style={styles.attrGridCell}>
+                              {renderField(field, true)}
+                            </View>
+                          ))}
+                        </View>
+                      </Card>
+                    </View>
                   );
                 }
 
                 return (
-                  <Card
+                  <View
                     key={section.id}
-                    style={isTablet ? styles.sectionCardTablet : styles.sectionCard}
+                    style={isTablet ? styles.sectionCardTabletWrap : undefined}
+                    onLayout={(e) => {
+                      sectionOffsets.current[section.id] =
+                        sectionsContainerY.current + e.nativeEvent.layout.y;
+                    }}
                   >
-                    <Text style={styles.sectionTitle}>{section.title}</Text>
-                    <View style={styles.fieldsWrap}>
-                      {section.fields.map((f) => renderField(f, false))}
-                    </View>
-                  </Card>
+                    <Card style={styles.sectionCard}>
+                      <Text style={styles.sectionTitle}>{section.title}</Text>
+                      <View style={styles.fieldsWrap}>
+                        {section.fields.map((f) => renderField(f, false))}
+                      </View>
+                    </Card>
+                  </View>
                 );
               })}
           </View>
         )}
 
-        {inventorySlot ? inventorySlot(evaluated.scope) : null}
+        {inventorySlot ? (
+          <View
+            onLayout={(e) => {
+              sectionOffsets.current.inventario = e.nativeEvent.layout.y;
+            }}
+          >
+            {inventorySlot(evaluated.scope)}
+          </View>
+        ) : null}
 
         {canEdit ? (
           <Button
@@ -1354,6 +1471,53 @@ const styles = StyleSheet.create({
     width: '48%',
     flexGrow: 1,
     minWidth: 300,
+  },
+  sectionCardTabletWrap: {
+    width: '48%',
+    flexGrow: 1,
+    minWidth: 300,
+  },
+  anchorBarWrap: {
+    backgroundColor: colors.bgSurface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle,
+  },
+  anchorBar: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
+    flexDirection: 'row',
+  },
+  anchorChip: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgBase,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  anchorChipActive: {
+    backgroundColor: '#292216',
+    borderColor: colors.accentPrimary,
+  },
+  anchorText: {
+    ...type.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  anchorTextActive: {
+    color: colors.accentPrimary,
+  },
+  emptySearchBox: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+    alignItems: 'flex-start',
   },
   sectionTitle: {
     ...type.heading,

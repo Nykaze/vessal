@@ -141,53 +141,56 @@ export function MembersModal({
             </Pressable>
           </View>
 
-          <Card style={styles.inviteCard}>
-            <Text style={styles.inviteLabel}>Código de convite</Text>
-            <Text style={styles.inviteCode} selectable>
-              {campaign.invite_code}
-            </Text>
-            <Text style={styles.inviteLink} selectable numberOfLines={1}>
-              {inviteLink}
-            </Text>
-            <View style={styles.inviteActions}>
-              <Button
-                label="Copiar"
-                variant="secondary"
-                onPress={handleCopy}
-                style={{ flex: 1 }}
-                icon={<Copy size={iconSize.sm} color={colors.textPrimary} />}
-              />
-              <Button
-                label="Compartilhar"
-                variant="primary"
-                onPress={handleShare}
-                style={{ flex: 1 }}
-                icon={<Share2 size={iconSize.sm} color={colors.textOnAccent} />}
-              />
-            </View>
-            {isGm ? (
-              <Button
-                label="Gerar novo código"
-                variant="ghost"
-                onPress={handleRegenerate}
-                icon={<RefreshCw size={iconSize.sm} color={colors.textSecondary} />}
-              />
-            ) : null}
-          </Card>
-
-          {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <Text style={styles.listHeading}>
-            Grupo ({members.length})
-          </Text>
-
           <FlatList
             data={members}
             keyExtractor={(item) => item.id}
             refreshing={loading}
             onRefresh={load}
             contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.lg }}
+            ListHeaderComponent={
+              <View style={{ gap: spacing.md, marginBottom: spacing.xs }}>
+                <Card style={styles.inviteCard}>
+                  <Text style={styles.inviteLabel}>Código de convite</Text>
+                  <Text style={styles.inviteCode} selectable>
+                    {campaign.invite_code}
+                  </Text>
+                  <Text style={styles.inviteLink} selectable numberOfLines={1}>
+                    {inviteLink}
+                  </Text>
+                  <View style={styles.inviteActions}>
+                    <Button
+                      label="Copiar"
+                      variant="secondary"
+                      onPress={handleCopy}
+                      style={{ flex: 1 }}
+                      icon={<Copy size={iconSize.sm} color={colors.textPrimary} />}
+                    />
+                    <Button
+                      label="Compartilhar"
+                      variant="primary"
+                      onPress={handleShare}
+                      style={{ flex: 1 }}
+                      icon={<Share2 size={iconSize.sm} color={colors.textOnAccent} />}
+                    />
+                  </View>
+                  {isGm ? (
+                    <Button
+                      label="Gerar novo código"
+                      variant="ghost"
+                      onPress={handleRegenerate}
+                      icon={<RefreshCw size={iconSize.sm} color={colors.textSecondary} />}
+                    />
+                  ) : null}
+                </Card>
+
+                {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}
+                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+                <Text style={styles.listHeading}>
+                  Grupo ({members.length})
+                </Text>
+              </View>
+            }
             renderItem={({ item }) => {
               const displayName = item.profile?.display_name ?? 'Aventureiro';
               const isSelf = item.user_id === currentUserId;

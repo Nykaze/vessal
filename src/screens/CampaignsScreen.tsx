@@ -4,6 +4,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -44,7 +45,8 @@ export function CampaignsScreen({
   onOpenProfile: () => void;
 }) {
   const { user, profile, pendingInviteCode, consumePendingInviteCode } = useAuth();
-  const { isTablet } = useBreakpoint();
+  const { isTablet, isLandscape, height } = useBreakpoint();
+  const isShortLandscape = isLandscape && height < 520;
 
   const [campaigns, setCampaigns] = useState<CampaignWithRole[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -245,7 +247,7 @@ export function CampaignsScreen({
         }
       />
 
-      <View style={styles.actionBar}>
+      <View style={[styles.actionBar, isShortLandscape && styles.actionBarCompact]}>
         <Button
           label="Nova mesa"
           onPress={() => {
@@ -306,37 +308,42 @@ export function CampaignsScreen({
         {isTablet ? (
           <View style={styles.detailPaneTablet}>
             {selectedCampaign ? (
-              <Card style={styles.detailCard}>
-                <View style={styles.cardTopRow}>
-                  <Text style={styles.detailTitle}>{selectedCampaign.name}</Text>
-                  <Badge
-                    label={selectedCampaign.role === 'gm' ? 'Mestre' : 'Jogador'}
-                    tone={selectedCampaign.role === 'gm' ? 'gm' : 'player'}
-                  />
-                </View>
-                <Text style={styles.detailDesc}>
-                  {selectedCampaign.description || 'Sem descrição cadastrada ainda.'}
-                </Text>
-                <View style={styles.detailMetaBox}>
-                  <Text style={styles.metaLabel}>Sistema vinculado</Text>
-                  <Text style={styles.metaValue}>
-                    {selectedCampaign.system_name ?? 'Nenhum (defina na aba Sistema)'}
+              <ScrollView
+                showsVerticalScrollIndicator
+                contentContainerStyle={styles.detailScrollContent}
+              >
+                <Card style={styles.detailCard}>
+                  <View style={styles.cardTopRow}>
+                    <Text style={styles.detailTitle}>{selectedCampaign.name}</Text>
+                    <Badge
+                      label={selectedCampaign.role === 'gm' ? 'Mestre' : 'Jogador'}
+                      tone={selectedCampaign.role === 'gm' ? 'gm' : 'player'}
+                    />
+                  </View>
+                  <Text style={styles.detailDesc}>
+                    {selectedCampaign.description || 'Sem descrição cadastrada ainda.'}
                   </Text>
-                </View>
-                <View style={styles.detailMetaBox}>
-                  <Text style={styles.metaLabel}>Código de convite</Text>
-                  <Text style={styles.invitePreview}>{selectedCampaign.invite_code}</Text>
-                </View>
-                <View style={styles.detailMetaBox}>
-                  <Text style={styles.metaLabel}>Membros</Text>
-                  <Text style={styles.metaValue}>{selectedCampaign.member_count}</Text>
-                </View>
-                <Button
-                  label="Abrir mesa"
-                  onPress={() => onOpenCampaign(selectedCampaign)}
-                  icon={<BookOpen size={iconSize.md} color={colors.textOnAccent} />}
-                />
-              </Card>
+                  <View style={styles.detailMetaBox}>
+                    <Text style={styles.metaLabel}>Sistema vinculado</Text>
+                    <Text style={styles.metaValue}>
+                      {selectedCampaign.system_name ?? 'Nenhum (defina na aba Sistema)'}
+                    </Text>
+                  </View>
+                  <View style={styles.detailMetaBox}>
+                    <Text style={styles.metaLabel}>Código de convite</Text>
+                    <Text style={styles.invitePreview}>{selectedCampaign.invite_code}</Text>
+                  </View>
+                  <View style={styles.detailMetaBox}>
+                    <Text style={styles.metaLabel}>Membros</Text>
+                    <Text style={styles.metaValue}>{selectedCampaign.member_count}</Text>
+                  </View>
+                  <Button
+                    label="Abrir mesa"
+                    onPress={() => onOpenCampaign(selectedCampaign)}
+                    icon={<BookOpen size={iconSize.md} color={colors.textOnAccent} />}
+                  />
+                </Card>
+              </ScrollView>
             ) : (
               <EmptyState
                 icon={<BookOpen size={iconSize.lg} color={colors.textMuted} />}
@@ -368,28 +375,33 @@ export function CampaignsScreen({
                 <X size={iconSize.lg} color={colors.textPrimary} />
               </Pressable>
             </View>
-            <Input
-              label="Nome da campanha"
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="Ex.: Crônicas de Vice ou Última Natal"
-              maxLength={80}
-            />
-            <Input
-              label="Descrição (opcional)"
-              value={newDesc}
-              onChangeText={setNewDesc}
-              placeholder="Resumo curto da mesa"
-              multiline
-              numberOfLines={3}
-              style={{ minHeight: 84, textAlignVertical: 'top' }}
-            />
-            {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
-            <Button
-              label="Criar campanha"
-              loading={submitting}
-              onPress={handleCreate}
-            />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalScroll}
+            >
+              <Input
+                label="Nome da campanha"
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="Ex.: Crônicas de Vice ou Última Natal"
+                maxLength={80}
+              />
+              <Input
+                label="Descrição (opcional)"
+                value={newDesc}
+                onChangeText={setNewDesc}
+                placeholder="Resumo curto da mesa"
+                multiline
+                numberOfLines={3}
+                style={{ minHeight: 84, textAlignVertical: 'top' }}
+              />
+              {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+              <Button
+                label="Criar campanha"
+                loading={submitting}
+                onPress={handleCreate}
+              />
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -414,22 +426,27 @@ export function CampaignsScreen({
                 <X size={iconSize.lg} color={colors.textPrimary} />
               </Pressable>
             </View>
-            <Input
-              label="Código de convite"
-              value={joinCode}
-              onChangeText={(v) => setJoinCode(v.toUpperCase())}
-              placeholder="Ex.: A7K9P2QX"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              maxLength={12}
-              style={styles.codeInput}
-            />
-            {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
-            <Button
-              label="Entrar na campanha"
-              loading={submitting}
-              onPress={handleJoin}
-            />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalScroll}
+            >
+              <Input
+                label="Código de convite"
+                value={joinCode}
+                onChangeText={(v) => setJoinCode(v.toUpperCase())}
+                placeholder="Ex.: A7K9P2QX"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={12}
+                style={styles.codeInput}
+              />
+              {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+              <Button
+                label="Entrar na campanha"
+                loading={submitting}
+                onPress={handleJoin}
+              />
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -450,6 +467,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle,
     backgroundColor: colors.bgBase,
+  },
+  actionBarCompact: {
+    paddingVertical: spacing.xs,
   },
   actionBtn: {
     flex: 1,
@@ -490,7 +510,10 @@ const styles = StyleSheet.create({
   },
   detailPaneTablet: {
     flex: 1,
+  },
+  detailScrollContent: {
     padding: spacing.xl,
+    paddingBottom: spacing.xxl,
   },
   listContent: {
     padding: spacing.lg,
@@ -593,6 +616,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     padding: spacing.xl,
     gap: spacing.md,
+    maxHeight: '90%',
+  },
+  modalScroll: {
+    gap: spacing.md,
+    paddingBottom: spacing.sm,
   },
   modalHeader: {
     flexDirection: 'row',

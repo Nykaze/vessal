@@ -11,6 +11,7 @@ import {
 import {
   BrickWall,
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   CloudFog,
   DoorClosed,
@@ -1115,69 +1116,70 @@ export function BoardTab({
             </Pressable>
           ) : null}
         </ScrollView>
-        {!isTablet ? (
-          <Pressable
-            onPress={() => setToolbarOpen((v) => !v)}
-            style={styles.collapseBtn}
-            accessibilityLabel={toolbarOpen ? 'Recolher ferramentas' : 'Abrir ferramentas'}
-          >
-            {toolbarOpen ? (
-              <ChevronDown size={18} color={colors.textSecondary} />
-            ) : (
-              <ChevronUp size={18} color={colors.textSecondary} />
-            )}
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={() => setToolbarOpen((v) => !v)}
+          style={styles.collapseBtn}
+          accessibilityLabel={toolbarOpen ? 'Recolher ferramentas' : 'Abrir ferramentas'}
+        >
+          {isTablet ? (
+            <ChevronLeft size={18} color={colors.textSecondary} />
+          ) : toolbarOpen ? (
+            <ChevronDown size={18} color={colors.textSecondary} />
+          ) : (
+            <ChevronUp size={18} color={colors.textSecondary} />
+          )}
+        </Pressable>
       </View>
 
-      {toolbarOpen || isTablet ? (
-        isTablet ? (
-          <>
-            <View style={styles.toolGrid}>
-              {visibleTools.map((item) => {
-                const active = tool === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => handleSelectTool(item.id)}
-                    style={[styles.toolBtn, active && styles.toolBtnActive]}
-                  >
-                    {item.icon}
-                    <Text style={[styles.toolLabel, active && styles.toolLabelActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {wallSubBar}
-            <View style={styles.metaActionsRow}>{metaActions}</View>
-          </>
-        ) : (
-          <View style={{ gap: spacing.xs }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
-              {visibleTools.map((item) => {
-                const active = tool === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => handleSelectTool(item.id)}
-                    style={[styles.toolBtn, active && styles.toolBtnActive]}
-                  >
-                    {item.icon}
-                    <Text style={[styles.toolLabel, active && styles.toolLabelActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            {wallSubBar}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
-              {metaActions}
-            </ScrollView>
+      {isTablet ? (
+        <ScrollView
+          showsVerticalScrollIndicator
+          contentContainerStyle={styles.sidePanelScroll}
+        >
+          <View style={styles.toolGrid}>
+            {visibleTools.map((item) => {
+              const active = tool === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => handleSelectTool(item.id)}
+                  style={[styles.toolBtn, active && styles.toolBtnActive]}
+                >
+                  {item.icon}
+                  <Text style={[styles.toolLabel, active && styles.toolLabelActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        )
+          {wallSubBar}
+          <View style={styles.metaActionsRow}>{metaActions}</View>
+        </ScrollView>
+      ) : toolbarOpen ? (
+        <View style={{ gap: spacing.xs }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
+            {visibleTools.map((item) => {
+              const active = tool === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => handleSelectTool(item.id)}
+                  style={[styles.toolBtn, active && styles.toolBtnActive]}
+                >
+                  {item.icon}
+                  <Text style={[styles.toolLabel, active && styles.toolLabelActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {wallSubBar}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hStrip}>
+            {metaActions}
+          </ScrollView>
+        </View>
       ) : null}
     </View>
   );
@@ -1270,7 +1272,7 @@ export function BoardTab({
 
   return (
     <View style={[styles.root, isTablet && styles.rootTablet]}>
-      {isTablet ? controlsPanel : null}
+      {isTablet && toolbarOpen ? controlsPanel : null}
 
       <View style={styles.canvasWrap}>
         <TabletopCanvas
@@ -1307,6 +1309,19 @@ export function BoardTab({
         />
 
         <View style={styles.statusPill}>
+          {isTablet && !toolbarOpen ? (
+            <Pressable
+              onPress={() => setToolbarOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir ferramentas do quadro"
+              style={styles.floatingToolsBtn}
+            >
+              <SlidersHorizontal size={15} color={colors.textOnAccent} />
+              <Text style={styles.floatingToolsText} numberOfLines={1}>
+                {`Ferramentas · ${activeScene.name}`}
+              </Text>
+            </Pressable>
+          ) : null}
           <Badge
             label={
               syncNotice
@@ -1447,6 +1462,28 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: spacing.sm,
     left: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexWrap: 'wrap',
+    maxWidth: '92%',
+  },
+  floatingToolsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentPrimary,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  floatingToolsText: {
+    ...type.caption,
+    fontWeight: '700',
+    color: colors.textOnAccent,
+    maxWidth: 180,
   },
   doorQuickBar: {
     position: 'absolute',
@@ -1502,7 +1539,11 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: colors.borderSubtle,
     padding: spacing.md,
+    gap: spacing.sm,
+  },
+  sidePanelScroll: {
     gap: spacing.md,
+    paddingBottom: spacing.xl,
   },
   bottomPanel: {
     backgroundColor: colors.bgSurface,

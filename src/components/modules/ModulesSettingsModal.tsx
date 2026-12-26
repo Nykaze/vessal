@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Dices, ListOrdered, X } from 'lucide-react-native';
 import { CampaignModules } from '../../types/domain';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
@@ -25,39 +25,41 @@ export function ModulesSettingsModal({
               <X size={iconSize.lg} color={colors.textPrimary} />
             </Pressable>
           </View>
-          <Text style={styles.caption}>
-            Ligue ou desligue recursos opcionais para manter a interface limpa durante a sessão.
-          </Text>
+          <ScrollView contentContainerStyle={{ gap: spacing.md }}>
+            <Text style={styles.caption}>
+              Ligue ou desligue recursos opcionais para manter a interface limpa durante a sessão.
+            </Text>
 
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Dices size={iconSize.md} color={colors.accentPrimary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Rolagem compartilhada</Text>
-                <Text style={styles.hint}>Histórico curto sincronizado em tempo real.</Text>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Dices size={iconSize.md} color={colors.accentPrimary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Rolagem compartilhada</Text>
+                  <Text style={styles.hint}>Histórico curto sincronizado em tempo real.</Text>
+                </View>
               </View>
+              <Switch
+                value={Boolean(modules.dice_roller)}
+                onValueChange={(v) => onChange({ ...modules, dice_roller: v })}
+                trackColor={{ false: colors.bgBase, true: colors.accentPrimary }}
+              />
             </View>
-            <Switch
-              value={Boolean(modules.dice_roller)}
-              onValueChange={(v) => onChange({ ...modules, dice_roller: v })}
-              trackColor={{ false: colors.bgBase, true: colors.accentPrimary }}
-            />
-          </View>
 
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <ListOrdered size={iconSize.md} color={colors.accentPrimary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Iniciativa</Text>
-                <Text style={styles.hint}>Ordem de turnos ligada às fichas da mesa.</Text>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <ListOrdered size={iconSize.md} color={colors.accentPrimary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Iniciativa</Text>
+                  <Text style={styles.hint}>Ordem de turnos ligada às fichas da mesa.</Text>
+                </View>
               </View>
+              <Switch
+                value={Boolean(modules.initiative)}
+                onValueChange={(v) => onChange({ ...modules, initiative: v })}
+                trackColor={{ false: colors.bgBase, true: colors.accentPrimary }}
+              />
             </View>
-            <Switch
-              value={Boolean(modules.initiative)}
-              onValueChange={(v) => onChange({ ...modules, initiative: v })}
-              trackColor={{ false: colors.bgBase, true: colors.accentPrimary }}
-            />
-          </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -79,6 +81,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.md,
     maxWidth: 460,
+    maxHeight: '90%',
     width: '100%',
     alignSelf: 'center',
   },

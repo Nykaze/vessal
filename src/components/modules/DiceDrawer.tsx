@@ -89,85 +89,89 @@ export function DiceDrawer({
             </Pressable>
           </View>
 
-          <Card style={{ gap: spacing.sm }}>
-            <View style={styles.inputRow}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  placeholder="Ex.: 2d6 + 3, 4d6kh3"
-                  value={expression}
-                  onChangeText={setExpression}
-                  autoCapitalize="none"
-                  style={type.mono}
-                />
-              </View>
-              <Button
-                label="Rolar"
-                loading={rolling}
-                onPress={() => handleRoll(expression)}
-              />
-            </View>
-
-            <View style={styles.quickRow}>
-              {['1d20', '2d6', '1d100', '1d10', '1d8', '1d4'].map((die) => (
-                <Pressable
-                  key={die}
-                  onPress={() => handleRoll(die)}
-                  style={styles.dieChip}
-                >
-                  <Text style={styles.dieChipText}>{die}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {system && system.schema_json.rollPresets.length > 0 ? (
-              <View style={styles.quickRow}>
-                {system.schema_json.rollPresets.map((p) => (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => setExpression(p.expression)}
-                    style={styles.presetChip}
-                  >
-                    <Text style={styles.presetText}>{p.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-
-            {isGm ? (
-              <View style={{ gap: spacing.xs }}>
-                {gmOnly ? (
-                  <View style={styles.secretActiveBanner} accessibilityRole="alert">
-                    <Lock size={16} color={colors.white} />
-                    <Text style={styles.secretActiveText}>
-                      MODO SECRETO ATIVO — apenas o mestre verá a próxima rolagem (desliga ao rolar).
-                    </Text>
-                  </View>
-                ) : null}
-                <View style={styles.secretRow}>
-                  <View style={styles.titleRow}>
-                    <Lock size={15} color={gmOnly ? colors.dangerText : colors.gmBadgeText} />
-                    <Text style={[styles.secretLabel, gmOnly && { color: colors.dangerText }]}>
-                      Rolagem secreta do mestre
-                    </Text>
-                  </View>
-                  <Switch
-                    value={gmOnly}
-                    onValueChange={setGmOnly}
-                    trackColor={{ false: colors.bgBase, true: colors.dangerBg }}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          </Card>
-
-          <Text style={styles.sectionHeading}>Histórico recente ({rolls.length})</Text>
-
           <FlatList
             data={rolls}
             keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: spacing.xs, paddingBottom: spacing.lg }}
+            ListHeaderComponent={
+              <View style={{ gap: spacing.md, marginBottom: spacing.sm }}>
+                <Card style={{ gap: spacing.sm }}>
+                  <View style={styles.inputRow}>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        placeholder="Ex.: 2d6 + 3, 4d6kh3"
+                        value={expression}
+                        onChangeText={setExpression}
+                        autoCapitalize="none"
+                        style={type.mono}
+                      />
+                    </View>
+                    <Button
+                      label="Rolar"
+                      loading={rolling}
+                      onPress={() => handleRoll(expression)}
+                    />
+                  </View>
+
+                  <View style={styles.quickRow}>
+                    {['1d20', '2d6', '1d100', '1d10', '1d8', '1d4'].map((die) => (
+                      <Pressable
+                        key={die}
+                        onPress={() => handleRoll(die)}
+                        style={styles.dieChip}
+                      >
+                        <Text style={styles.dieChipText}>{die}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+
+                  {system && system.schema_json.rollPresets.length > 0 ? (
+                    <View style={styles.quickRow}>
+                      {system.schema_json.rollPresets.map((p) => (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => setExpression(p.expression)}
+                          style={styles.presetChip}
+                        >
+                          <Text style={styles.presetText}>{p.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {isGm ? (
+                    <View style={{ gap: spacing.xs }}>
+                      {gmOnly ? (
+                        <View style={styles.secretActiveBanner} accessibilityRole="alert">
+                          <Lock size={16} color={colors.white} />
+                          <Text style={styles.secretActiveText}>
+                            MODO SECRETO ATIVO — apenas o mestre verá a próxima rolagem (desliga ao rolar).
+                          </Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.secretRow}>
+                        <View style={styles.titleRow}>
+                          <Lock size={15} color={gmOnly ? colors.dangerText : colors.gmBadgeText} />
+                          <Text style={[styles.secretLabel, gmOnly && { color: colors.dangerText }]}>
+                            Rolagem secreta do mestre
+                          </Text>
+                        </View>
+                        <Switch
+                          value={gmOnly}
+                          onValueChange={setGmOnly}
+                          trackColor={{ false: colors.bgBase, true: colors.dangerBg }}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                </Card>
+
+                <Text style={styles.sectionHeading}>Histórico recente ({rolls.length})</Text>
+              </View>
+            }
             renderItem={({ item }) => (
               <View style={styles.rollRow}>
                 <View style={{ flex: 1, gap: 2 }}>

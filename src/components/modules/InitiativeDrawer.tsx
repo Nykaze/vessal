@@ -161,59 +161,61 @@ export function InitiativeDrawer({
             </Pressable>
           </View>
 
-          {isGm ? (
-            <Card style={{ gap: spacing.sm }}>
-              <View style={styles.formRow}>
-                <View style={{ flex: 2 }}>
-                  <Input
-                    placeholder="Nome"
-                    value={label}
-                    onChangeText={setLabel}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    placeholder="Valor"
-                    keyboardType="numeric"
-                    value={value}
-                    onChangeText={setValue}
-                  />
-                </View>
-                <Button label="Add" onPress={handleAddCustom} />
-              </View>
-              {formWarning ? <Text style={styles.warningText}>{formWarning}</Text> : null}
-              {characters.length > 0 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
-                  {characters.map((c) => (
-                    <Pressable key={c.id} onPress={() => handleAddChar(c)} style={styles.charChip}>
-                      <Plus size={13} color={colors.accentPrimary} />
-                      <Text style={styles.charChipText}>{c.name}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              ) : null}
-              <View style={styles.controlsRow}>
-                <Button
-                  label="Próximo turno"
-                  onPress={handleNext}
-                  disabled={entries.length === 0}
-                  style={{ flex: 1 }}
-                  icon={<ChevronRight size={iconSize.sm} color={colors.textOnAccent} />}
-                />
-                <Button
-                  label="Limpar"
-                  variant="secondary"
-                  onPress={handleClear}
-                  disabled={entries.length === 0}
-                />
-              </View>
-            </Card>
-          ) : null}
-
           <FlatList
             data={entries}
             keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: spacing.xs, paddingBottom: spacing.lg }}
+            ListHeaderComponent={
+              isGm ? (
+                <Card style={{ gap: spacing.sm, marginBottom: spacing.sm }}>
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 2 }}>
+                      <Input
+                        placeholder="Nome"
+                        value={label}
+                        onChangeText={setLabel}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        placeholder="Valor"
+                        keyboardType="numeric"
+                        value={value}
+                        onChangeText={setValue}
+                      />
+                    </View>
+                    <Button label="Adicionar" onPress={handleAddCustom} />
+                  </View>
+                  {formWarning ? <Text style={styles.warningText}>{formWarning}</Text> : null}
+                  {characters.length > 0 ? (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
+                      {characters.map((c) => (
+                        <Pressable key={c.id} onPress={() => handleAddChar(c)} style={styles.charChip}>
+                          <Plus size={13} color={colors.accentPrimary} />
+                          <Text style={styles.charChipText}>{c.name}</Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : null}
+                  <View style={styles.controlsRow}>
+                    <Button
+                      label="Próximo turno"
+                      onPress={handleNext}
+                      disabled={entries.length === 0}
+                      style={{ flex: 1 }}
+                      icon={<ChevronRight size={iconSize.sm} color={colors.textOnAccent} />}
+                    />
+                    <Button
+                      label="Limpar"
+                      variant="secondary"
+                      onPress={handleClear}
+                      disabled={entries.length === 0}
+                    />
+                  </View>
+                </Card>
+              ) : undefined
+            }
             renderItem={({ item }) => (
               <View style={[styles.entryRow, item.is_active_turn && styles.entryActive]}>
                 <Text style={styles.initValue}>{item.initiative_value}</Text>
