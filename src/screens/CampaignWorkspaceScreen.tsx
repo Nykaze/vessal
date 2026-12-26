@@ -36,7 +36,7 @@ import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
 import { Alert } from 'react-native';
 import { Badge, Button, ScreenHeader } from '../ui/primitives';
-import { emitCampaignUpdated } from '../lib/campaignEvents';
+import { emitCampaignRemoved, emitCampaignUpdated } from '../lib/campaignEvents';
 import { DirtyGuardActions, confirmUnsavedChanges } from '../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
@@ -434,6 +434,14 @@ export function CampaignWorkspaceScreen({
         onInviteCodeChanged={(newCode) => {
           setCampaign((prev) => ({ ...prev, invite_code: newCode }));
           emitCampaignUpdated({ id: campaign.id, invite_code: newCode });
+        }}
+        onCampaignUpdated={(next) => {
+          setCampaign(next);
+          emitCampaignUpdated({ id: next.id, name: next.name, description: next.description });
+        }}
+        onCampaignRemoved={(removedId) => {
+          emitCampaignRemoved(removedId);
+          onBack();
         }}
       />
 

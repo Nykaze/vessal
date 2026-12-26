@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -17,9 +18,12 @@ import {
   Copy,
   Crown,
   KeyRound,
+  LogOut,
+  Pencil,
   Plus,
   Share2,
   Shield,
+  Trash2,
   User,
   Users,
   X,
@@ -29,10 +33,14 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { CampaignWithRole } from '../types/domain';
 import {
   createCampaign,
+  deleteCampaign,
   joinCampaignByCode,
+  leaveCampaign,
   listUserCampaigns,
   sanitizeInviteCode,
+  updateCampaignDetails,
 } from '../services/campaigns';
+import { confirmDestructive } from '../utils/confirm';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   subscribeCampaignRemoved,
@@ -61,8 +69,11 @@ export function CampaignsScreen({
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -180,6 +191,73 @@ export function CampaignsScreen({
 
   const selectedCampaign = campaigns.find((c) => c.id === selectedId) ?? null;
 
+  const headerSubtitle =
+    profile?.display_name ||
+    (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
+    (typeof user?.user_metadata?.name === 'string' && user.user_metadata.name.trim()) ||
+    'Vessal';
+
+  const handleOpenEdit = (c: CampaignWithRole) => {
+    setEditName(c.name);
+    setEditDesc(c.description);
+    setModalError(null);
+    setShowEditModal(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedCampaign) return;
+    setSubmitting(true);
+    setModalError(null);
+    const res = await updateCampaignDetails(selectedCampaign.id, editName, editDesc);
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setModalError(res.error ?? 'Erro ao editar mesa.');
+      return;
+    }
+    setCampaigns((prev) =>
+      prev.map((c) =>
+        c.id === res.data!.id
+          ? { ...c, name: res.data!.name, description: res.data!.description }
+          : c
+      )
+    );
+    setShowEditModal(false);
+  };
+
+  const handleLeaveSelected = (c: CampaignWithRole) => {
+    confirmDestructive({
+      title: 'Sair da mesa',
+      message: `Sair de "${c.name}"? Você perderá acesso até entrar novamente por convite.`,
+      confirmLabel: 'Sair da mesa',
+      onConfirm: async () => {
+        const res = await leaveCampaign(c.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setCampaigns((prev) => prev.filter((item) => item.id !== c.id));
+        setSelectedId(null);
+      },
+    });
+  };
+
+  const handleDeleteSelected = (c: CampaignWithRole) => {
+    confirmDestructive({
+      title: 'Excluir mesa permanentemente',
+      message: `Excluir "${c.name}"? Todas as fichas, anotações, itens e cenas serão apagados para sempre.`,
+      confirmLabel: 'Excluir mesa',
+      onConfirm: async () => {
+        const res = await deleteCampaign(c.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setCampaigns((prev) => prev.filter((item) => item.id !== c.id));
+        setSelectedId(null);
+      },
+    });
+  };
+
   const renderCampaignItem = ({ item }: { item: CampaignWithRole }) => {
     const isGm = item.role === 'gm';
     const isSelected = isTablet && item.id === selectedId;
@@ -242,7 +320,7 @@ export function CampaignsScreen({
     <SafeAreaView style={styles.safeArea}>
       <ScreenHeader
         title="Mesas"
-        subtitle={profile?.display_name ?? user?.email ?? 'Vessal'}
+        subtitle={headerSubtitle}
         right={
           <Button
             label="Perfil"
@@ -298,7 +376,12 @@ export function CampaignsScreen({
               />
             }
             ListEmptyComponent={
-              !loading ? (
+              loading ? (
+                <View style={styles.loadingState}>
+                  <ActivityIndicator size="large" color={colors.accentPrimary} />
+                  <Text style={styles.loadingText}>Carregando suas mesas...</Text>
+                </View>
+              ) : (
                 <EmptyState
                   icon={<BookOpen size={iconSize.lg} color={colors.accentPrimary} />}
                   title="Nenhuma mesa por aqui"
@@ -306,7 +389,7 @@ export function CampaignsScreen({
                   actionLabel="Criar primeira mesa"
                   onAction={() => setShowCreateModal(true)}
                 />
-              ) : undefined
+              )
             }
           />
         </View>
@@ -382,8 +465,41 @@ export function CampaignsScreen({
                     onPress={() => onOpenCampaign(selectedCampaign)}
                     icon={<BookOpen size={iconSize.md} color={colors.textOnAccent} />}
                   />
+                  <View style={styles.detailFooterActions}>
+                    {selectedCampaign.role === 'gm' ? (
+                      <Button
+                        label="Editar mesa"
+                        variant="secondary"
+                        onPress={() => handleOpenEdit(selectedCampaign)}
+                        style={{ flex: 1 }}
+                        icon={<Pencil size={iconSize.sm} color={colors.textPrimary} />}
+                      />
+                    ) : null}
+                    {selectedCampaign.owner_id !== user?.id ? (
+                      <Button
+                        label="Sair"
+                        variant="secondary"
+                        onPress={() => handleLeaveSelected(selectedCampaign)}
+                        style={{ flex: 1 }}
+                        icon={<LogOut size={iconSize.sm} color={colors.dangerText} />}
+                      />
+                    ) : (
+                      <Button
+                        label="Excluir mesa"
+                        variant="danger"
+                        onPress={() => handleDeleteSelected(selectedCampaign)}
+                        style={{ flex: 1 }}
+                        icon={<Trash2 size={iconSize.sm} color={colors.white} />}
+                      />
+                    )}
+                  </View>
                 </Card>
               </ScrollView>
+            ) : loading ? (
+              <View style={styles.loadingState}>
+                <ActivityIndicator size="large" color={colors.accentPrimary} />
+                <Text style={styles.loadingText}>Carregando detalhes das mesas...</Text>
+              </View>
             ) : (
               <EmptyState
                 icon={<BookOpen size={iconSize.lg} color={colors.textMuted} />}
@@ -491,6 +607,54 @@ export function CampaignsScreen({
                 loading={submitting}
                 onPress={handleJoin}
               />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      {/* Modal: Editar Mesa */}
+      <Modal
+        visible={showEditModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowEditModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Editar mesa</Text>
+              <Pressable
+                onPress={() => setShowEditModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar"
+                style={styles.closeBtn}
+              >
+                <X size={iconSize.lg} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalScroll}
+            >
+              <Input
+                label="Nome da mesa"
+                value={editName}
+                onChangeText={(t) => {
+                  setEditName(t);
+                  if (modalError && t.trim()) setModalError(null);
+                }}
+                maxLength={80}
+                helper={`${editName.length}/80`}
+              />
+              <Input
+                label="Descrição (opcional)"
+                value={editDesc}
+                onChangeText={setEditDesc}
+                multiline
+                numberOfLines={3}
+                style={{ minHeight: 84, textAlignVertical: 'top' }}
+              />
+              {modalError ? <Text style={styles.modalError}>{modalError}</Text> : null}
+              <Button label="Salvar alterações" loading={submitting} onPress={handleSaveEdit} />
             </ScrollView>
           </View>
         </View>
@@ -717,5 +881,21 @@ const styles = StyleSheet.create({
   modalError: {
     ...type.caption,
     color: colors.dangerText,
+  },
+  loadingState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    padding: spacing.xl,
+  },
+  loadingText: {
+    ...type.body,
+    color: colors.textSecondary,
+  },
+  detailFooterActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
 });

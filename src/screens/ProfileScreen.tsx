@@ -1,16 +1,37 @@
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  Camera,
+  Link2,
+  LogOut,
+  MessageSquarePlus,
+  Save,
+  Trash2,
+  Unlink,
+  User as UserIcon,
+  X,
+} from 'lucide-react-native';
+import { Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, Link2, LogOut, MessageSquarePlus, Save, User as UserIcon } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import {
   SOCIAL_PROVIDERS,
   SocialProvider,
+  deleteMyAccount,
   getLinkedProviders,
   linkProvider,
+  unlinkProvider,
   updateProfileAvatar,
   updateProfileName,
 } from '../lib/auth';
+import { confirmDestructive } from '../utils/confirm';
 import { pickAndUploadImage } from '../services/media';
 import { AssetImage } from '../components/common/AssetImage';
 import { Badge, Button, Card, Input, ScreenHeader } from '../ui/primitives';
@@ -30,6 +51,11 @@ export function ProfileScreen({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [linkingProvider, setLinkingProvider] = useState<SocialProvider | null>(null);
+  const [unlinkingProvider, setUnlinkingProvider] = useState<SocialProvider | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +118,48 @@ export function ProfileScreen({
     }
     await refreshProfile();
     setFeedback('Provedor vinculado à mesma conta.');
+  };
+
+  const handleUnlink = (provider: SocialProvider, shortLabel: string) => {
+    if (linkedProviders.length <= 1) {
+      setError('Vincule outro provedor antes de desvincular o único método de acesso.');
+      return;
+    }
+    confirmDestructive({
+      title: `Desvincular ${shortLabel}`,
+      message: `Você não poderá mais entrar usando ${shortLabel} até vincular novamente. Deseja continuar?`,
+      confirmLabel: 'Desvincular',
+      onConfirm: async () => {
+        setUnlinkingProvider(provider);
+        setError(null);
+        setFeedback(null);
+        const res = await unlinkProvider(provider);
+        setUnlinkingProvider(null);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        await refreshProfile();
+        setFeedback(`${shortLabel} desvinculado da sua conta.`);
+      },
+    });
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
+      setDeleteError('Digite EXCLUIR para confirmar a exclusão permanente.');
+      return;
+    }
+    setDeletingAccount(true);
+    setDeleteError(null);
+    const res = await deleteMyAccount();
+    setDeletingAccount(false);
+    if (res.error) {
+      setDeleteError(res.error);
+      return;
+    }
+    setShowDeleteModal(false);
+    await signOut();
   };
 
   return (
@@ -170,16 +238,31 @@ export function ProfileScreen({
           <View style={styles.providerList}>
             {SOCIAL_PROVIDERS.map((provider) => {
               const isLinked = linkedProviders.includes(provider.id);
+              const onlyMethod = isLinked && linkedProviders.length <= 1;
               return (
                 <View key={provider.id} style={styles.providerRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.providerName}>{provider.shortLabel}</Text>
                     <Text style={styles.providerHint}>
-                      {isLinked ? 'Conectado a esta conta' : 'Disponível para vincular'}
+                      {isLinked
+                        ? onlyMethod
+                          ? 'Conectado (único acesso ativo)'
+                          : 'Conectado a esta conta'
+                        : 'Disponível para vincular'}
                     </Text>
                   </View>
                   {isLinked ? (
-                    <Badge label="Vinculado" tone="player" />
+                    onlyMethod ? (
+                      <Badge label="Vinculado" tone="player" />
+                    ) : (
+                      <Button
+                        label="Desvincular"
+                        variant="ghost"
+                        loading={unlinkingProvider === provider.id}
+                        onPress={() => handleUnlink(provider.id, provider.shortLabel)}
+                        icon={<Unlink size={iconSize.sm} color={colors.dangerText} />}
+                      />
+                    )
                   ) : (
                     <Button
                       label="Vincular"
@@ -213,11 +296,83 @@ export function ProfileScreen({
 
         <Button
           label="Sair desta conta"
-          variant="danger"
+          variant="secondary"
           onPress={signOut}
-          icon={<LogOut size={iconSize.md} color={colors.white} />}
+          icon={<LogOut size={iconSize.md} color={colors.textPrimary} />}
         />
+
+        <Card style={styles.dangerCard}>
+          <Text style={[styles.sectionTitle, { color: colors.dangerText }]}>Excluir conta</Text>
+          <Text style={styles.sectionDesc}>
+            Ação permanente e irreversível: apaga seu perfil, mesas onde você é dono, fichas, anotações e imagens enviadas.
+          </Text>
+          <Button
+            label="Excluir minha conta"
+            variant="danger"
+            onPress={() => {
+              setDeleteConfirmText('');
+              setDeleteError(null);
+              setShowDeleteModal(true);
+            }}
+            icon={<Trash2 size={iconSize.sm} color={colors.white} />}
+          />
+        </Card>
       </ScrollView>
+
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowDeleteModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.sectionTitle, { color: colors.dangerText }]}>
+                Confirmar exclusão da conta
+              </Text>
+              <Pressable
+                onPress={() => setShowDeleteModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar"
+                style={styles.closeBtn}
+              >
+                <X size={iconSize.lg} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.md }}>
+              <Text style={styles.sectionDesc}>
+                Esta ação não pode ser desfeita. Seu perfil, suas mesas (onde você é dono), fichas, anotações e arquivos serão removidos definitivamente.
+              </Text>
+              <Input
+                label="Digite EXCLUIR para confirmar"
+                value={deleteConfirmText}
+                onChangeText={(t) => {
+                  setDeleteConfirmText(t);
+                  if (deleteError) setDeleteError(null);
+                }}
+                placeholder="EXCLUIR"
+                autoCapitalize="characters"
+                autoCorrect={false}
+              />
+              {deleteError ? <Text style={styles.errorText}>{deleteError}</Text> : null}
+              <Button
+                label="Confirmar exclusão permanente"
+                variant="danger"
+                loading={deletingAccount}
+                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                onPress={handleConfirmDeleteAccount}
+                icon={<Trash2 size={iconSize.sm} color={colors.white} />}
+              />
+              <Button
+                label="Cancelar"
+                variant="secondary"
+                onPress={() => setShowDeleteModal(false)}
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -321,5 +476,39 @@ const styles = StyleSheet.create({
   successText: {
     ...type.caption,
     color: colors.playerBadgeText,
+  },
+  dangerCard: {
+    gap: spacing.md,
+    borderColor: colors.dangerBorder,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: colors.bgOverlay,
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalSheet: {
+    backgroundColor: colors.bgSurface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    padding: spacing.xl,
+    gap: spacing.md,
+    maxHeight: '90%',
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -162,6 +162,36 @@ export async function signOut(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+export async function unlinkProvider(provider: SocialProvider): Promise<{ error: string | null }> {
+  const { data: identitiesData, error: listErr } = await supabase.auth.getUserIdentities();
+  if (listErr || !identitiesData) {
+    return { error: listErr?.message ?? 'Não foi possível verificar as contas vinculadas.' };
+  }
+  const identities = identitiesData.identities ?? [];
+  if (identities.length <= 1) {
+    return { error: 'Vincule outro provedor antes de desvincular o único método de acesso.' };
+  }
+  const target = identities.find((id) => id.provider === provider);
+  if (!target) {
+    return { error: 'Este provedor não está vinculado à sua conta.' };
+  }
+  const { error } = await supabase.auth.unlinkIdentity(target);
+  if (error) {
+    return { error: error.message };
+  }
+  await supabase.auth.refreshSession();
+  return { error: null };
+}
+
+export async function deleteMyAccount(): Promise<{ error: string | null }> {
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) {
+    return { error: error.message };
+  }
+  await supabase.auth.signOut();
+  return { error: null };
+}
+
 export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')

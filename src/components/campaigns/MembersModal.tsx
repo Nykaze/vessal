@@ -3,6 +3,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -12,6 +13,8 @@ import * as Clipboard from 'expo-clipboard';
 import {
   Copy,
   Crown,
+  LogOut,
+  Pencil,
   RefreshCw,
   Share2,
   Shield,
@@ -21,12 +24,15 @@ import {
 } from 'lucide-react-native';
 import { Campaign, CampaignMember } from '../../types/domain';
 import {
+  deleteCampaign,
+  leaveCampaign,
   listCampaignMembers,
   regenerateInviteCode,
   removeMember,
+  updateCampaignDetails,
   updateMemberRole,
 } from '../../services/campaigns';
-import { Badge, Button, Card } from '../../ui/primitives';
+import { Badge, Button, Card, Input } from '../../ui/primitives';
 import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
@@ -37,6 +43,8 @@ export function MembersModal({
   isGm,
   currentUserId,
   onInviteCodeChanged,
+  onCampaignUpdated,
+  onCampaignRemoved,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -44,11 +52,19 @@ export function MembersModal({
   isGm: boolean;
   currentUserId: string;
   onInviteCodeChanged: (code: string) => void;
+  onCampaignUpdated?: (next: Campaign) => void;
+  onCampaignRemoved?: (campaignId: string) => void;
 }) {
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editName, setEditName] = useState(campaign.name);
+  const [editDesc, setEditDesc] = useState(campaign.description);
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  const isOwner = campaign.owner_id === currentUserId;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,9 +78,12 @@ export function MembersModal({
   useEffect(() => {
     if (visible) {
       setFeedback(null);
+      setShowEditForm(false);
+      setEditName(campaign.name);
+      setEditDesc(campaign.description);
       load();
     }
-  }, [visible, load]);
+  }, [visible, campaign.name, campaign.description, load]);
 
   const inviteLink = `vessal://join/${campaign.invite_code}`;
 
@@ -120,6 +139,56 @@ export function MembersModal({
           return;
         }
         load();
+      },
+    });
+  };
+
+  const handleSaveDetails = async () => {
+    setSavingMeta(true);
+    setError(null);
+    const res = await updateCampaignDetails(campaign.id, editName, editDesc);
+    setSavingMeta(false);
+    if (res.error || !res.data) {
+      setError(res.error ?? 'Erro ao atualizar mesa.');
+      return;
+    }
+    setShowEditForm(false);
+    setFeedback('Detalhes da mesa atualizados.');
+    onCampaignUpdated?.(res.data);
+  };
+
+  const handleLeave = () => {
+    confirmDestructive({
+      title: 'Sair da mesa',
+      message: `Sair de "${campaign.name}"? Você perderá acesso às fichas, notas e ao quadro até entrar novamente por convite.`,
+      confirmLabel: 'Sair da mesa',
+      onConfirm: async () => {
+        setError(null);
+        const res = await leaveCampaign(campaign.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        onClose();
+        onCampaignRemoved?.(campaign.id);
+      },
+    });
+  };
+
+  const handleDeleteTable = () => {
+    confirmDestructive({
+      title: 'Excluir mesa permanentemente',
+      message: `Excluir "${campaign.name}"? Todas as fichas, anotações, itens e cenas desta mesa serão apagados para sempre para todos os membros.`,
+      confirmLabel: 'Excluir mesa',
+      onConfirm: async () => {
+        setError(null);
+        const res = await deleteCampaign(campaign.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        onClose();
+        onCampaignRemoved?.(campaign.id);
       },
     });
   };
@@ -189,6 +258,74 @@ export function MembersModal({
                 <Text style={styles.listHeading}>
                   Grupo ({members.length})
                 </Text>
+              </View>
+            }
+            ListFooterComponent={
+              <View style={styles.manageSection}>
+                <Text style={styles.listHeading}>Gerenciar mesa</Text>
+                {isGm ? (
+                  showEditForm ? (
+                    <Card style={{ gap: spacing.sm }}>
+                      <Input
+                        label="Nome da mesa"
+                        value={editName}
+                        onChangeText={setEditName}
+                        maxLength={80}
+                        helper={`${editName.length}/80`}
+                      />
+                      <Input
+                        label="Descrição"
+                        value={editDesc}
+                        onChangeText={setEditDesc}
+                        multiline
+                        numberOfLines={2}
+                      />
+                      <View style={styles.inviteActions}>
+                        <Button
+                          label="Cancelar"
+                          variant="secondary"
+                          onPress={() => setShowEditForm(false)}
+                          style={{ flex: 1 }}
+                        />
+                        <Button
+                          label="Salvar"
+                          loading={savingMeta}
+                          onPress={handleSaveDetails}
+                          style={{ flex: 1 }}
+                        />
+                      </View>
+                    </Card>
+                  ) : (
+                    <Button
+                      label="Editar nome e descrição"
+                      variant="secondary"
+                      onPress={() => {
+                        setEditName(campaign.name);
+                        setEditDesc(campaign.description);
+                        setShowEditForm(true);
+                      }}
+                      icon={<Pencil size={iconSize.sm} color={colors.textPrimary} />}
+                    />
+                  )
+                ) : null}
+
+                {!isOwner ? (
+                  <Button
+                    label="Sair da mesa"
+                    variant="secondary"
+                    onPress={handleLeave}
+                    icon={<LogOut size={iconSize.sm} color={colors.dangerText} />}
+                  />
+                ) : null}
+
+                {isOwner ? (
+                  <Button
+                    label="Excluir mesa"
+                    variant="danger"
+                    onPress={handleDeleteTable}
+                    icon={<Trash2 size={iconSize.sm} color={colors.white} />}
+                  />
+                ) : null}
               </View>
             }
             renderItem={({ item }) => {
@@ -355,5 +492,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgElevated,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  manageSection: {
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
   },
 });

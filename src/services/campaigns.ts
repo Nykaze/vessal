@@ -206,3 +206,47 @@ export async function getCampaignById(campaignId: string): Promise<Campaign | nu
   if (error || !data) return null;
   return data as Campaign;
 }
+
+export async function updateCampaignDetails(
+  campaignId: string,
+  name: string,
+  description: string
+): Promise<{ data: Campaign | null; error: string | null }> {
+  const trimmed = name.trim();
+  if (!trimmed) return { data: null, error: 'Informe um nome para a mesa.' };
+  if (trimmed.length > 80) return { data: null, error: 'O nome da mesa deve ter no máximo 80 caracteres.' };
+
+  const { data, error } = await supabase.rpc('update_campaign_details', {
+    p_campaign_id: campaignId,
+    p_name: trimmed,
+    p_description: description.trim(),
+  });
+
+  if (error) return { data: null, error: error.message };
+  return { data: data as Campaign, error: null };
+}
+
+export async function leaveCampaign(campaignId: string): Promise<{ error: string | null }> {
+  const { error } = await supabase.rpc('leave_campaign', {
+    p_campaign_id: campaignId,
+  });
+
+  if (error) {
+    if (error.message.includes('OWNER_MUST_DELETE_OR_PROMOTE')) {
+      return {
+        error:
+          'Você é o único mestre e dono desta mesa. Promova outro membro a mestre ou exclua a mesa.',
+      };
+    }
+    return { error: error.message };
+  }
+  return { error: null };
+}
+
+export async function deleteCampaign(campaignId: string): Promise<{ error: string | null }> {
+  const { error } = await supabase.rpc('delete_campaign', {
+    p_campaign_id: campaignId,
+  });
+
+  return { error: error?.message ?? null };
+}
