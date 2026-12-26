@@ -27,6 +27,7 @@ import {
   subscribeInitiative,
 } from '../../services/initiative';
 import { Badge, Button, Card, Input } from '../../ui/primitives';
+import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
 export function InitiativeDrawer({
@@ -94,9 +95,16 @@ export function InitiativeDrawer({
     await load();
   };
 
-  const handleClear = async () => {
-    await clearInitiative(campaign.id);
-    await load();
+  const handleClear = () => {
+    confirmDestructive({
+      title: 'Limpar iniciativa',
+      message: 'Toda a ordem de turnos atual será apagada para a mesa. Deseja continuar?',
+      confirmLabel: 'Limpar tudo',
+      onConfirm: async () => {
+        await clearInitiative(campaign.id);
+        await load();
+      },
+    });
   };
 
   return (

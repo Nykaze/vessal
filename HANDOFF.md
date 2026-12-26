@@ -93,3 +93,6 @@
   - `dist-04-painel-gabriel.png` — Painel `/admin/` logado como Gabriel com captura privada, mudança para `Resolvido` e resposta salva
   - `dist-05-resposta-no-app-m12.png` — Status `Resolvido` e `Resposta do Gabriel` sincronizados de volta no M12
   - `dist-06-painel-outra-conta-barrada.png` — Outra conta (`player@vessal.test`) barrada com `Acesso negado` e zero dados carregados
+
+## Correções do Teste de Estresse (em andamento)
+- [x] **Bloco 1 — Nada se perde sem aviso:** `src/utils/confirm.ts` (`confirmDestructive` / `confirmUnsavedChanges`), salvamento automático com debounce (1.2s) e indicador discreto em `NotesTab` (pausando em conflito), guarda de alterações não salvas ao trocar aba/sair em `CampaignWorkspaceScreen`/`NotesTab`/`CharacterSheet`/`SystemTab`, confirmação nomeando consequências em todas as ações destrutivas (regenerar código, remover membro, limpar iniciativa, excluir nota/ficha/item/parede/elemento/névoa, remover seção/campo/rolagem e trocar sistema com fichas existentes) e formulário modal prévio para "Criar sistema em branco".

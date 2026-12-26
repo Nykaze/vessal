@@ -97,6 +97,7 @@ import { WallInspectorModal } from '../../components/board/WallInspectorModal';
 import { SceneSettingsModal } from '../../components/board/SceneSettingsModal';
 import { TokenLightInspectorModal } from '../../components/board/TokenLightInspectorModal';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
+import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
 
 const WALL_TYPE_CHIPS: { id: WallType; label: string; color: string }[] = [
@@ -539,15 +540,22 @@ export function BoardTab({
     setShowSceneSettings(false);
   };
 
-  const handleClearExploredFog = async () => {
+  const handleClearExploredFog = () => {
     if (!activeScene || !isGm) return;
-    const res = await clearSceneFogExplored(activeScene.id);
-    if (res.error) Alert.alert('Erro', res.error);
-    else {
-      setExploredFog([]);
-      lastFogRecordedRef.current = {};
-      Alert.alert('Memória limpa', 'A névoa explorada desta cena foi reiniciada.');
-    }
+    confirmDestructive({
+      title: 'Limpar névoa explorada',
+      message: 'Toda a memória de áreas já exploradas nesta cena será apagada para os jogadores.',
+      confirmLabel: 'Limpar névoa',
+      onConfirm: async () => {
+        const res = await clearSceneFogExplored(activeScene.id);
+        if (res.error) Alert.alert('Erro', res.error);
+        else {
+          setExploredFog([]);
+          lastFogRecordedRef.current = {};
+          Alert.alert('Memória limpa', 'A névoa explorada desta cena foi reiniciada.');
+        }
+      },
+    });
   };
 
   const handleUploadMap = async () => {
@@ -713,14 +721,22 @@ export function BoardTab({
     setEditingWallModal(false);
   };
 
-  const handleDeleteWall = async () => {
+  const handleDeleteWall = () => {
     if (!selectedWall) return;
-    const res = await deleteSceneWall(selectedWall.id);
-    if (!res.error) {
-      setWalls((prev) => prev.filter((w) => w.id !== selectedWall.id));
-      setSelectedWall(null);
-      setEditingWallModal(false);
-    }
+    const target = selectedWall;
+    confirmDestructive({
+      title: 'Apagar segmento',
+      message: 'Remover este segmento do mapa? A visão, luz e colisão serão recalculadas.',
+      confirmLabel: 'Apagar',
+      onConfirm: async () => {
+        const res = await deleteSceneWall(target.id);
+        if (!res.error) {
+          setWalls((prev) => prev.filter((w) => w.id !== target.id));
+          setSelectedWall(null);
+          setEditingWallModal(false);
+        }
+      },
+    });
   };
 
   const handlePlaceLightAt = async (x: number, y: number) => {
@@ -876,14 +892,23 @@ export function BoardTab({
     setTextModalPos(null);
   };
 
-  const handleDeleteSelected = async () => {
+  const handleDeleteSelected = () => {
     if (!selectedEl) return;
-    const res = await deleteSceneElement(selectedEl.id);
-    if (!res.error) {
-      setElements((prev) => prev.filter((e) => e.id !== selectedEl.id));
-      setSelectedEl(null);
-      setEditingElModal(false);
-    }
+    const target = selectedEl;
+    const label = String(target.data_json?.label ?? target.data_json?.text ?? 'este elemento');
+    confirmDestructive({
+      title: 'Apagar elemento do quadro',
+      message: `Remover "${label}" desta cena? Esta ação não pode ser desfeita.`,
+      confirmLabel: 'Apagar',
+      onConfirm: async () => {
+        const res = await deleteSceneElement(target.id);
+        if (!res.error) {
+          setElements((prev) => prev.filter((e) => e.id !== target.id));
+          setSelectedEl(null);
+          setEditingElModal(false);
+        }
+      },
+    });
   };
 
   const canEditSelectedEl =

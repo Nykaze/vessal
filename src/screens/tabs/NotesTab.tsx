@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -31,16 +31,23 @@ import {
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { loadOfflineCache, saveOfflineCache } from '../../lib/offlineCache';
 import { Badge, Button, ConflictBanner, EmptyState, ScreenHeader } from '../../ui/primitives';
+import {
+  DirtyChangeCallback,
+  confirmDestructive,
+  confirmUnsavedChanges,
+} from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
 export function NotesTab({
   campaign,
   currentUserId,
   isGm,
+  onDirtyChange,
 }: {
   campaign: Campaign;
   currentUserId: string;
   isGm: boolean;
+  onDirtyChange?: DirtyChangeCallback;
 }) {
   const { isTablet } = useBreakpoint();
 
@@ -55,9 +62,11 @@ export function NotesTab({
   const [dirty, setDirty] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,16 +109,18 @@ export function NotesTab({
     }
   }, [selected, dirty, baseVersion]);
 
-  const openNote = (note: Note) => {
+  const applyOpenNote = useCallback((note: Note) => {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setSelectedId(note.id);
     setDraftTitle(note.title);
     setDraftContent(note.content);
     setBaseVersion(note.version);
     setDirty(false);
+    setAutoSaveStatus('idle');
     setConflictMsg(null);
     setFeedback(null);
     setError(null);
-  };
+  }, []);
 
   const canCreateInScope = scope === 'personal' || isGm;
   const canEditSelected = selected
@@ -129,7 +140,7 @@ export function NotesTab({
         scope === 'gm'
           ? 'Nova nota do mestre'
           : scope === 'campaign'
-            ? 'Nova nota da campanha'
+            ? 'Nova nota da mesa'
             : 'Nova anotação pessoal',
       content: '',
     });
@@ -139,14 +150,16 @@ export function NotesTab({
       return;
     }
     setNotes((prev) => [res.data!, ...prev]);
-    openNote(res.data);
+    applyOpenNote(res.data);
   };
 
-  const handleSave = async () => {
-    if (!selected) return;
+  const handleSave = useCallback(async (isAuto = false): Promise<boolean> => {
+    if (!selected) return true;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setSaving(true);
+    if (isAuto) setAutoSaveStatus('saving');
     setError(null);
-    setFeedback(null);
+    if (!isAuto) setFeedback(null);
     const res = await updateNoteOptimistic(selected.id, baseVersion, {
       title: draftTitle,
       content: draftContent,
@@ -154,17 +167,83 @@ export function NotesTab({
     setSaving(false);
     if (res.conflict) {
       setConflictMsg(res.error);
-      return;
+      setAutoSaveStatus('error');
+      return false;
     }
     if (res.error || !res.data) {
       setError(res.error ?? 'Erro ao salvar anotação.');
-      return;
+      setAutoSaveStatus('error');
+      return false;
     }
     setBaseVersion(res.data.version);
     setDirty(false);
     setConflictMsg(null);
-    setFeedback(`Salvo (v${res.data.version}).`);
+    setAutoSaveStatus('saved');
+    setFeedback(isAuto ? null : `Salvo (v${res.data.version}).`);
     setNotes((prev) => prev.map((n) => (n.id === res.data!.id ? res.data! : n)));
+    return true;
+  }, [selected, baseVersion, draftTitle, draftContent]);
+
+  const discardDraft = useCallback(() => {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    setDirty(false);
+    setAutoSaveStatus('idle');
+    setConflictMsg(null);
+    setError(null);
+    setFeedback(null);
+    if (selected) {
+      setDraftTitle(selected.title);
+      setDraftContent(selected.content);
+      setBaseVersion(selected.version);
+    }
+  }, [selected]);
+
+  // Salvamento automático com debounce (pausa se houver conflito de versão)
+  useEffect(() => {
+    if (!selected || !canEditSelected || !dirty || conflictMsg || saving) return;
+    autoSaveTimerRef.current = setTimeout(() => {
+      void handleSave(true);
+    }, 1200);
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [selected, canEditSelected, dirty, conflictMsg, saving, draftTitle, draftContent, handleSave]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty && canEditSelected, {
+      save: () => handleSave(false),
+      discard: discardDraft,
+    });
+  }, [dirty, canEditSelected, handleSave, discardDraft, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
+
+  const openNote = async (note: Note) => {
+    if (selected && note.id !== selected.id && dirty && canEditSelected) {
+      const ok = await confirmUnsavedChanges({
+        message: `Você tem alterações pendentes em "${draftTitle || selected.title}".`,
+        onSave: () => handleSave(false),
+        onDiscard: discardDraft,
+      });
+      if (!ok) return;
+    }
+    applyOpenNote(note);
+  };
+
+  const handleCloseEditor = async () => {
+    if (selected && dirty && canEditSelected) {
+      const ok = await confirmUnsavedChanges({
+        message: `Você tem alterações pendentes em "${draftTitle || selected.title}".`,
+        onSave: () => handleSave(false),
+        onDiscard: discardDraft,
+      });
+      if (!ok) return;
+    }
+    setSelectedId(null);
   };
 
   const handleKeepDraft = async () => {
@@ -195,15 +274,25 @@ export function NotesTab({
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!selected) return;
-    const res = await deleteNote(selected.id);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    setNotes((prev) => prev.filter((n) => n.id !== selected.id));
-    setSelectedId(null);
+    const target = selected;
+    confirmDestructive({
+      title: 'Excluir anotação',
+      message: `Excluir "${target.title}"? Esta anotação será apagada permanentemente.`,
+      onConfirm: async () => {
+        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+        const res = await deleteNote(target.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setDirty(false);
+        setAutoSaveStatus('idle');
+        setNotes((prev) => prev.filter((n) => n.id !== target.id));
+        setSelectedId(null);
+      },
+    });
   };
 
   const scopeOptions: { id: NoteScope; label: string }[] = [
@@ -227,13 +316,23 @@ export function NotesTab({
       {!isTablet ? (
         <ScreenHeader
           title={draftTitle || 'Anotação'}
-          subtitle={canEditSelected ? 'Editável' : 'Somente leitura'}
-          onBack={() => setSelectedId(null)}
+          subtitle={
+            canEditSelected
+              ? autoSaveStatus === 'saving'
+                ? 'Salvando...'
+                : dirty
+                  ? 'Alterações pendentes'
+                  : autoSaveStatus === 'saved'
+                    ? 'Salvo automaticamente'
+                    : 'Editável'
+              : 'Somente leitura'
+          }
+          onBack={handleCloseEditor}
           right={
             canEditSelected ? (
               <Button
                 label={dirty ? 'Salvar' : 'Salvo'}
-                onPress={handleSave}
+                onPress={() => void handleSave(false)}
                 loading={saving}
                 disabled={!dirty}
                 icon={<Save size={iconSize.sm} color={colors.textOnAccent} />}
@@ -256,11 +355,32 @@ export function NotesTab({
           <View style={styles.editorMetaRow}>
             {renderScopeBadge(selected.scope)}
             <Badge label={`v${baseVersion}`} tone="neutral" />
-            {!canEditSelected ? (
+            {canEditSelected ? (
+              <Badge
+                label={
+                  autoSaveStatus === 'saving'
+                    ? 'Salvando...'
+                    : dirty
+                      ? 'Não salvo'
+                      : autoSaveStatus === 'saved'
+                        ? 'Salvo'
+                        : 'Pronto'
+                }
+                tone={
+                  autoSaveStatus === 'error'
+                    ? 'danger'
+                    : dirty
+                      ? 'gm'
+                      : autoSaveStatus === 'saved'
+                        ? 'player'
+                        : 'neutral'
+                }
+              />
+            ) : (
               <Text style={styles.readOnlyNote}>
-                Somente o mestre edita notas da campanha.
+                Somente o mestre edita notas da mesa.
               </Text>
-            ) : null}
+            )}
           </View>
 
           <TextInput
@@ -302,7 +422,7 @@ export function NotesTab({
               {isTablet ? (
                 <Button
                   label={dirty ? 'Salvar alterações' : 'Salvo'}
-                  onPress={handleSave}
+                  onPress={() => void handleSave(false)}
                   loading={saving}
                   disabled={!dirty}
                   style={{ flex: 1 }}

@@ -27,6 +27,7 @@ import {
   updateMemberRole,
 } from '../../services/campaigns';
 import { Badge, Button, Card } from '../../ui/primitives';
+import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
 export function MembersModal({
@@ -78,15 +79,22 @@ export function MembersModal({
     });
   };
 
-  const handleRegenerate = async () => {
-    setError(null);
-    const res = await regenerateInviteCode(campaign.id);
-    if (res.error || !res.code) {
-      setError(res.error ?? 'Erro ao gerar código.');
-      return;
-    }
-    onInviteCodeChanged(res.code);
-    setFeedback('Novo código gerado.');
+  const handleRegenerate = () => {
+    confirmDestructive({
+      title: 'Gerar novo código',
+      message: `O código atual (${campaign.invite_code}) deixará de funcionar imediatamente para novos convites. Deseja gerar outro?`,
+      confirmLabel: 'Gerar novo',
+      onConfirm: async () => {
+        setError(null);
+        const res = await regenerateInviteCode(campaign.id);
+        if (res.error || !res.code) {
+          setError(res.error ?? 'Erro ao gerar código.');
+          return;
+        }
+        onInviteCodeChanged(res.code);
+        setFeedback('Novo código gerado.');
+      },
+    });
   };
 
   const handleToggleRole = async (member: CampaignMember) => {
@@ -99,13 +107,21 @@ export function MembersModal({
     load();
   };
 
-  const handleRemove = async (member: CampaignMember) => {
-    const res = await removeMember(member.id);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    load();
+  const handleRemove = (member: CampaignMember) => {
+    const displayName = member.profile?.display_name ?? 'este membro';
+    confirmDestructive({
+      title: 'Remover membro',
+      message: `Remover ${displayName} da mesa? Essa pessoa perderá acesso até entrar novamente por convite.`,
+      confirmLabel: 'Remover',
+      onConfirm: async () => {
+        const res = await removeMember(member.id);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        load();
+      },
+    });
   };
 
   return (

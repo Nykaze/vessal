@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -48,6 +48,7 @@ import {
 import { recordDiceRoll } from '../../services/diceRolls';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { Badge, Button, Card, ConflictBanner, Input, ScreenHeader } from '../../ui/primitives';
+import { DirtyChangeCallback, confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
 
 const VISIBILITY_OPTIONS: { id: CharacterVisibility; label: string }[] = [
@@ -65,6 +66,7 @@ export function CharacterSheet({
   onUpdated,
   onDeleted,
   onRolled,
+  onDirtyChange,
   avatarSlot,
   inventorySlot,
 }: {
@@ -76,6 +78,7 @@ export function CharacterSheet({
   onUpdated: (next: Character) => void;
   onDeleted: (id: string) => void;
   onRolled?: (result: DiceRollResult) => void;
+  onDirtyChange?: DirtyChangeCallback;
   avatarSlot?: React.ReactNode;
   inventorySlot?: (evaluatedScope: Record<string, number>) => React.ReactNode;
 }) {
@@ -146,7 +149,7 @@ export function CharacterSheet({
     setFeedback(null);
   };
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async (): Promise<boolean> => {
     setSaving(true);
     setError(null);
     setFeedback(null);
@@ -158,18 +161,43 @@ export function CharacterSheet({
     setSaving(false);
     if (res.conflict) {
       setConflictMsg(res.error);
-      return;
+      return false;
     }
     if (res.error || !res.data) {
       setError(res.error ?? 'Erro ao salvar ficha.');
-      return;
+      return false;
     }
     setBaseVersion(res.data.version);
     setDirty(false);
     setConflictMsg(null);
     setFeedback(`Salvo (v${res.data.version}).`);
     onUpdated(res.data);
-  };
+    return true;
+  }, [character.id, character.name, character.visibility, baseVersion, name, isGm, visibility, values, onUpdated]);
+
+  const discardDraft = useCallback(() => {
+    setName(character.name);
+    setVisibility(character.visibility);
+    setValues(character.values_json ?? {});
+    setBaseVersion(character.version);
+    setDirty(false);
+    setConflictMsg(null);
+    setError(null);
+    setFeedback(null);
+  }, [character]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty && canEdit, {
+      save: handleSave,
+      discard: discardDraft,
+    });
+  }, [dirty, canEdit, handleSave, discardDraft, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const handleKeepDraft = async () => {
     setSaving(true);
@@ -233,10 +261,16 @@ export function CharacterSheet({
     }
   };
 
-  const handleDelete = async () => {
-    const res = await deleteCharacter(character.id);
-    if (res.error) setError(res.error);
-    else onDeleted(character.id);
+  const handleDelete = () => {
+    confirmDestructive({
+      title: 'Excluir ficha',
+      message: `Excluir a ficha "${name || character.name}"? Todos os dados desta ficha serão perdidos permanentemente.`,
+      onConfirm: async () => {
+        const res = await deleteCharacter(character.id);
+        if (res.error) setError(res.error);
+        else onDeleted(character.id);
+      },
+    });
   };
 
   const renderField = (field: SystemField, compact = false) => {

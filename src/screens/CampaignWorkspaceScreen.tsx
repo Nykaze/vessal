@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -36,6 +36,7 @@ import { pickAndUploadImage } from '../services/media';
 import { forceUpdateCharacter } from '../services/characters';
 import { Alert } from 'react-native';
 import { Badge, Button, ScreenHeader } from '../ui/primitives';
+import { DirtyGuardActions, confirmUnsavedChanges } from '../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../theme/tokens';
 
 export type WorkspaceTab = 'sheets' | 'items' | 'board' | 'notes' | 'system';
@@ -66,6 +67,32 @@ export function CampaignWorkspaceScreen({
   const [diceOpen, setDiceOpen] = useState(false);
   const [initOpen, setInitOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
+
+  const dirtyRef = useRef<{ dirty: boolean; actions?: DirtyGuardActions }>({ dirty: false });
+  const handleDirtyChange = useCallback((dirty: boolean, actions?: DirtyGuardActions) => {
+    dirtyRef.current = { dirty, actions };
+  }, []);
+
+  const guardNavigation = useCallback(async (proceed: () => void) => {
+    if (!dirtyRef.current.dirty || !dirtyRef.current.actions) {
+      proceed();
+      return;
+    }
+    const ok = await confirmUnsavedChanges({
+      onSave: dirtyRef.current.actions.save,
+      onDiscard: dirtyRef.current.actions.discard,
+    });
+    if (ok) proceed();
+  }, []);
+
+  const handleSelectTab = (tabId: WorkspaceTab) => {
+    if (tabId === activeTab) return;
+    void guardNavigation(() => setActiveTab(tabId));
+  };
+
+  const handleSafeBack = () => {
+    void guardNavigation(onBack);
+  };
 
   const isGm = role === 'gm';
   const modules: CampaignModules = campaign.modules ?? { dice_roller: true, initiative: true };
@@ -110,6 +137,7 @@ export function CampaignWorkspaceScreen({
           system={system}
           currentUserId={user?.id ?? ''}
           isGm={isGm}
+          onDirtyChange={handleDirtyChange}
           renderAvatar={(char) => (
             <AssetImage
               assetId={char.avatar_asset_id}
@@ -221,6 +249,7 @@ export function CampaignWorkspaceScreen({
           campaign={campaign}
           currentUserId={user?.id ?? ''}
           isGm={isGm}
+          onDirtyChange={handleDirtyChange}
         />
       );
     }
@@ -230,6 +259,7 @@ export function CampaignWorkspaceScreen({
         currentUserId={user?.id ?? ''}
         isGm={isGm}
         system={system}
+        onDirtyChange={handleDirtyChange}
         onSystemChanged={(nextSys, nextCamp) => {
           setSystem(nextSys);
           if (nextCamp) setCampaign(nextCamp);
@@ -249,7 +279,7 @@ export function CampaignWorkspaceScreen({
               ? 'Mestre da mesa'
               : 'Jogador'
         }
-        onBack={onBack}
+        onBack={handleSafeBack}
         right={
           <View style={styles.headerRight}>
             {modules.dice_roller ? (
@@ -318,7 +348,7 @@ export function CampaignWorkspaceScreen({
               return (
                 <Pressable
                   key={tab.id}
-                  onPress={() => setActiveTab(tab.id)}
+                  onPress={() => handleSelectTab(tab.id)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={tab.label}
@@ -348,7 +378,7 @@ export function CampaignWorkspaceScreen({
             return (
               <Pressable
                 key={tab.id}
-                onPress={() => setActiveTab(tab.id)}
+                onPress={() => handleSelectTab(tab.id)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={tab.label}

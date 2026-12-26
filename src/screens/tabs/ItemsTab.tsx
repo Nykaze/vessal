@@ -40,6 +40,7 @@ import { listCampaignCharacters } from '../../services/characters';
 import { AssetImage } from '../../components/common/AssetImage';
 import { ItemEditorModal } from '../../components/items/ItemEditorModal';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
+import { confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, touchTarget, type } from '../../theme/tokens';
 import { formatNumPt, formatUnitLabelPt } from '../../utils/pluralize';
 
@@ -153,10 +154,16 @@ export function ItemsTab({
     }
   };
 
-  const handleDelete = async (it: CampaignItem) => {
-    const res = await deleteCampaignItem(it.id);
-    if (res.error) Alert.alert('Erro', res.error);
-    else setItems((prev) => prev.filter((x) => x.id !== it.id));
+  const handleDelete = (it: CampaignItem) => {
+    confirmDestructive({
+      title: 'Excluir item',
+      message: `Excluir o item "${it.name}"? Ele será removido do inventário e da mesa.`,
+      onConfirm: async () => {
+        const res = await deleteCampaignItem(it.id);
+        if (res.error) Alert.alert('Erro', res.error);
+        else setItems((prev) => prev.filter((x) => x.id !== it.id));
+      },
+    });
   };
 
   const handleTransfer = async (toCharacterId: string | null) => {

@@ -35,6 +35,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CharacterSheet } from '../../components/characters/CharacterSheet';
 import { CharacterInventoryCard } from '../../components/items/CharacterInventoryCard';
 import { Badge, Button, EmptyState, Input } from '../../ui/primitives';
+import { DirtyChangeCallback } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
 type FilterType = 'all' | CharacterType;
@@ -46,6 +47,7 @@ export function CharactersTab({
   isGm,
   renderAvatar,
   renderSheetAvatar,
+  onDirtyChange,
 }: {
   campaign: Campaign;
   system: RpgSystem | null;
@@ -53,6 +55,7 @@ export function CharactersTab({
   isGm: boolean;
   renderAvatar?: (character: Character) => React.ReactNode;
   renderSheetAvatar?: (character: Character, onUpdated: (c: Character) => void) => React.ReactNode;
+  onDirtyChange?: DirtyChangeCallback;
 }) {
   const { isTablet } = useBreakpoint();
 
@@ -145,6 +148,7 @@ export function CharactersTab({
           setCharacters((prev) => prev.filter((c) => c.id !== id));
           setSelectedId(null);
         }}
+        onDirtyChange={onDirtyChange}
         avatarSlot={renderSheetAvatar?.(selected, (next) =>
           setCharacters((prev) => prev.map((c) => (c.id === next.id ? next : c)))
         )}
@@ -302,6 +306,7 @@ export function CharactersTab({
                 setCharacters((prev) => prev.filter((c) => c.id !== id));
                 setSelectedId(null);
               }}
+              onDirtyChange={onDirtyChange}
               avatarSlot={renderSheetAvatar?.(selected, (next) =>
                 setCharacters((prev) => prev.map((c) => (c.id === next.id ? next : c)))
               )}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react-native';
 import {
   Campaign,
@@ -31,8 +33,10 @@ import {
   updateSystemOptimistic,
 } from '../../services/systems';
 import { assignCampaignSystem } from '../../services/campaigns';
+import { listCampaignCharacters } from '../../services/characters';
 import { buildDefaultValues, evaluateSystemValues } from '../../engine/formula';
 import { Badge, Button, Card, ConflictBanner, Input } from '../../ui/primitives';
+import { DirtyChangeCallback, confirmDestructive } from '../../utils/confirm';
 import { colors, iconSize, radius, spacing, type } from '../../theme/tokens';
 
 const FIELD_TYPES: { id: FieldType; label: string }[] = [
@@ -63,12 +67,14 @@ export function SystemTab({
   isGm,
   system,
   onSystemChanged,
+  onDirtyChange,
 }: {
   campaign: Campaign;
   currentUserId: string;
   isGm: boolean;
   system: RpgSystem | null;
   onSystemChanged: (nextSystem: RpgSystem | null, nextCampaign?: Campaign) => void;
+  onDirtyChange?: DirtyChangeCallback;
 }) {
   const [available, setAvailable] = useState<RpgSystem[]>([]);
   const [draftName, setDraftName] = useState(system?.name ?? '');
@@ -91,6 +97,11 @@ export function SystemTab({
 
   const [newPresetLabel, setNewPresetLabel] = useState('');
   const [newPresetExpr, setNewPresetExpr] = useState('1d20');
+
+  const [showBlankModal, setShowBlankModal] = useState(false);
+  const [blankName, setBlankName] = useState('');
+  const [blankDesc, setBlankDesc] = useState('');
+  const [blankError, setBlankError] = useState<string | null>(null);
 
   const canEdit = isGm && (!system || system.owner_id === currentUserId);
 
@@ -121,71 +132,117 @@ export function SystemTab({
     return evaluateSystemValues(draftSchema, defaults);
   }, [draftSchema]);
 
+  const confirmSwitchIfNeeded = async (nextName: string, action: () => Promise<void>) => {
+    if (!campaign.system_id) {
+      await action();
+      return;
+    }
+    const charsRes = await listCampaignCharacters(campaign.id);
+    const count = charsRes.data.length;
+    if (count > 0) {
+      confirmDestructive({
+        title: 'Trocar sistema da mesa',
+        message: `Existem ${count} ${count === 1 ? 'ficha criada' : 'fichas criadas'} nesta mesa. Ao trocar para "${nextName}", os campos exibidos nelas mudarão para o novo molde.`,
+        confirmLabel: 'Trocar sistema',
+        onConfirm: action,
+      });
+      return;
+    }
+    await action();
+  };
+
   const handleImportSample = async (templateIndex: number) => {
     const tpl = SAMPLE_SYSTEMS[templateIndex];
     if (!tpl) return;
-    setSaving(true);
-    setError(null);
-    setFeedback(null);
-    const created = await createSystem(currentUserId, tpl);
-    if (created.error || !created.data) {
+    await confirmSwitchIfNeeded(tpl.name, async () => {
+      setSaving(true);
+      setError(null);
+      setFeedback(null);
+      const created = await createSystem(currentUserId, tpl);
+      if (created.error || !created.data) {
+        setSaving(false);
+        setError(created.error ?? 'Erro ao importar sistema.');
+        return;
+      }
+      const assigned = await assignCampaignSystem(campaign.id, created.data.id);
       setSaving(false);
-      setError(created.error ?? 'Erro ao importar sistema.');
-      return;
-    }
-    const assigned = await assignCampaignSystem(campaign.id, created.data.id);
-    setSaving(false);
-    if (assigned.error) {
-      setError(assigned.error);
-      return;
-    }
-    setDirty(false);
-    setConflictMsg(null);
-    setFeedback(`Sistema "${tpl.name}" importado e vinculado à campanha.`);
-    onSystemChanged(created.data, assigned.data ?? undefined);
-    loadSystems();
+      if (assigned.error) {
+        setError(assigned.error);
+        return;
+      }
+      setDirty(false);
+      setConflictMsg(null);
+      setFeedback(`Sistema "${tpl.name}" importado e vinculado à mesa.`);
+      onSystemChanged(created.data, assigned.data ?? undefined);
+      loadSystems();
+    });
   };
 
-  const handleCreateBlank = async () => {
-    setSaving(true);
-    setError(null);
-    const created = await createSystem(currentUserId, {
-      name: `Sistema de ${campaign.name}`.slice(0, 80),
-      description: 'Molde modular criado pela mesa.',
-      visibility: 'campaign',
-      schema_json: {
-        sections: [{ id: 'atributos', title: 'Atributos', fields: [] }],
-        rollPresets: [],
-      },
-    });
-    if (created.error || !created.data) {
-      setSaving(false);
-      setError(created.error ?? 'Erro ao criar sistema.');
+  const handleOpenBlankModal = () => {
+    setBlankName('');
+    setBlankDesc('');
+    setBlankError(null);
+    setShowBlankModal(true);
+  };
+
+  const handleConfirmCreateBlank = async () => {
+    const cleanName = blankName.trim();
+    if (!cleanName) {
+      setBlankError('Informe um nome para o novo sistema antes de criar.');
       return;
     }
-    const assigned = await assignCampaignSystem(campaign.id, created.data.id);
-    setSaving(false);
-    setDirty(false);
-    onSystemChanged(created.data, assigned.data ?? undefined);
-    loadSystems();
+    setBlankError(null);
+    const doCreate = async () => {
+      setSaving(true);
+      setError(null);
+      const created = await createSystem(currentUserId, {
+        name: cleanName.slice(0, 60),
+        description: blankDesc.trim().slice(0, 200) || 'Molde modular criado pela mesa.',
+        visibility: 'campaign',
+        schema_json: {
+          sections: [{ id: 'atributos', title: 'Atributos', fields: [] }],
+          rollPresets: [],
+        },
+      });
+      if (created.error || !created.data) {
+        setSaving(false);
+        setBlankError(created.error ?? 'Erro ao criar sistema.');
+        return;
+      }
+      const assigned = await assignCampaignSystem(campaign.id, created.data.id);
+      setSaving(false);
+      if (assigned.error) {
+        setBlankError(assigned.error);
+        return;
+      }
+      setShowBlankModal(false);
+      setDirty(false);
+      setConflictMsg(null);
+      setFeedback(`Sistema "${created.data.name}" criado e vinculado à mesa.`);
+      onSystemChanged(created.data, assigned.data ?? undefined);
+      loadSystems();
+    };
+    await confirmSwitchIfNeeded(cleanName, doCreate);
   };
 
   const handleAssignExisting = async (sys: RpgSystem) => {
-    setSaving(true);
-    const assigned = await assignCampaignSystem(campaign.id, sys.id);
-    setSaving(false);
-    if (assigned.error) {
-      setError(assigned.error);
-      return;
-    }
-    setDirty(false);
-    setConflictMsg(null);
-    onSystemChanged(sys, assigned.data ?? undefined);
-    setFeedback(`Sistema "${sys.name}" vinculado.`);
+    await confirmSwitchIfNeeded(sys.name, async () => {
+      setSaving(true);
+      const assigned = await assignCampaignSystem(campaign.id, sys.id);
+      setSaving(false);
+      if (assigned.error) {
+        setError(assigned.error);
+        return;
+      }
+      setDirty(false);
+      setConflictMsg(null);
+      onSystemChanged(sys, assigned.data ?? undefined);
+      setFeedback(`Sistema "${sys.name}" vinculado.`);
+    });
   };
 
-  const handleSave = async () => {
-    if (!system) return;
+  const handleSave = useCallback(async (): Promise<boolean> => {
+    if (!system) return true;
     setSaving(true);
     setError(null);
     setFeedback(null);
@@ -197,17 +254,41 @@ export function SystemTab({
     setSaving(false);
     if (res.conflict) {
       setConflictMsg(res.error);
-      return;
+      return false;
     }
     if (res.error || !res.data) {
       setError(res.error ?? 'Erro ao salvar sistema.');
-      return;
+      return false;
     }
     setDirty(false);
     setConflictMsg(null);
     setFeedback(`Molde salvo (versão ${res.data.version}).`);
     onSystemChanged(res.data);
-  };
+    return true;
+  }, [system, draftName, draftDesc, draftSchema, onSystemChanged]);
+
+  const discardDraft = useCallback(() => {
+    setDirty(false);
+    setConflictMsg(null);
+    if (system) {
+      setDraftName(system.name);
+      setDraftDesc(system.description);
+      setDraftSchema(system.schema_json);
+    }
+  }, [system]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty && canEdit, {
+      save: handleSave,
+      discard: discardDraft,
+    });
+  }, [dirty, canEdit, handleSave, discardDraft, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const handleForceOverwrite = async () => {
     if (!system) return;
@@ -240,11 +321,19 @@ export function SystemTab({
   };
 
   const handleRemoveSection = (sectionId: string) => {
-    setDraftSchema((prev) => ({
-      ...prev,
-      sections: prev.sections.filter((s) => s.id !== sectionId),
-    }));
-    setDirty(true);
+    const sec = draftSchema.sections.find((s) => s.id === sectionId);
+    confirmDestructive({
+      title: 'Remover seção',
+      message: `Remover a seção "${sec?.title ?? 'sem título'}" e todos os seus campos do molde do sistema?`,
+      confirmLabel: 'Remover',
+      onConfirm: () => {
+        setDraftSchema((prev) => ({
+          ...prev,
+          sections: prev.sections.filter((s) => s.id !== sectionId),
+        }));
+        setDirty(true);
+      },
+    });
   };
 
   const handleAddField = () => {
@@ -294,15 +383,24 @@ export function SystemTab({
   };
 
   const handleRemoveField = (secId: string, fieldId: string) => {
-    setDraftSchema((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) =>
-        s.id === secId
-          ? { ...s, fields: s.fields.filter((f) => f.id !== fieldId) }
-          : s
-      ),
-    }));
-    setDirty(true);
+    const sec = draftSchema.sections.find((s) => s.id === secId);
+    const field = sec?.fields.find((f) => f.id === fieldId);
+    confirmDestructive({
+      title: 'Remover campo',
+      message: `Remover o campo "${field?.label ?? fieldId}" do molde? Ele deixará de aparecer nas fichas deste sistema.`,
+      confirmLabel: 'Remover',
+      onConfirm: () => {
+        setDraftSchema((prev) => ({
+          ...prev,
+          sections: prev.sections.map((s) =>
+            s.id === secId
+              ? { ...s, fields: s.fields.filter((f) => f.id !== fieldId) }
+              : s
+          ),
+        }));
+        setDirty(true);
+      },
+    });
   };
 
   const handleAddPreset = () => {
@@ -323,11 +421,19 @@ export function SystemTab({
   };
 
   const handleRemovePreset = (presetId: string) => {
-    setDraftSchema((prev) => ({
-      ...prev,
-      rollPresets: prev.rollPresets.filter((p) => p.id !== presetId),
-    }));
-    setDirty(true);
+    const preset = draftSchema.rollPresets.find((p) => p.id === presetId);
+    confirmDestructive({
+      title: 'Remover rolagem rápida',
+      message: `Remover o atalho "${preset?.label ?? presetId}" do sistema?`,
+      confirmLabel: 'Remover',
+      onConfirm: () => {
+        setDraftSchema((prev) => ({
+          ...prev,
+          rollPresets: prev.rollPresets.filter((p) => p.id !== presetId),
+        }));
+        setDirty(true);
+      },
+    });
   };
 
   return (
@@ -377,7 +483,7 @@ export function SystemTab({
           <Button
             label="Criar sistema em branco"
             variant="ghost"
-            onPress={handleCreateBlank}
+            onPress={handleOpenBlankModal}
             icon={<Plus size={iconSize.sm} color={colors.textSecondary} />}
           />
 
@@ -683,6 +789,65 @@ export function SystemTab({
           </Card>
         </>
       )}
+      <Modal
+        visible={showBlankModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowBlankModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>Novo sistema em branco</Text>
+              <Pressable
+                onPress={() => setShowBlankModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar"
+                style={styles.smallIconBtn}
+              >
+                <X size={iconSize.lg} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.md }}>
+              <Input
+                label="Nome do sistema"
+                placeholder="Ex.: Crônicas do Asfalto"
+                value={blankName}
+                onChangeText={(t) => {
+                  setBlankName(t);
+                  if (blankError && t.trim().length > 0) setBlankError(null);
+                }}
+                maxLength={60}
+                helper={`${blankName.length}/60`}
+              />
+              <Input
+                label="Descrição (opcional)"
+                placeholder="Resumo curto das regras ou temática"
+                value={blankDesc}
+                onChangeText={setBlankDesc}
+                maxLength={200}
+                multiline
+                helper={`${blankDesc.length}/200`}
+              />
+              {blankError ? <Text style={styles.errorText}>{blankError}</Text> : null}
+              <View style={styles.inlineRow}>
+                <Button
+                  label="Cancelar"
+                  variant="secondary"
+                  onPress={() => setShowBlankModal(false)}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  label="Criar sistema"
+                  loading={saving}
+                  onPress={handleConfirmCreateBlank}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -833,6 +998,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: colors.bgOverlay,
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalSheet: {
+    backgroundColor: colors.bgSurface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.lg,
+    gap: spacing.md,
+    maxHeight: '90%',
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
   },
   errorText: {
     ...type.caption,
